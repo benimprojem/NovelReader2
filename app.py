@@ -118,6 +118,7 @@ class NovelReaderApp(tk.Tk):
             pass
 
     def _close_app(self):
+        self._save_reading_progress_position()
         self._save_window_geometry()
         self.destroy()
 
@@ -536,6 +537,7 @@ class NovelReaderApp(tk.Tk):
         self.reader_window = None
         self.reader_window_text = None
         self.reader_window_title = None
+        self.reader_window_scrollbar = None
         self.reader_window_prev_btn = None
         self.reader_window_next_btn = None
         # Pack the fixed navigation bar BEFORE the expanding text widget. If the
@@ -551,10 +553,12 @@ class NovelReaderApp(tk.Tk):
 
         reader_area = ttk.Frame(self.reader_tab)
         reader_area.pack(side="top", fill="both", expand=True)
+        self._reader_scroll_save_job = None
+        self._reader_restore_in_progress = False
         self.reader_text = tk.Text(reader_area, wrap="word", font=("Segoe UI", 11), padx=14, pady=12)
-        yscroll = ttk.Scrollbar(reader_area, orient="vertical", command=self.reader_text.yview)
-        self.reader_text.configure(yscrollcommand=yscroll.set)
-        yscroll.pack(side="right", fill="y")
+        self.reader_scrollbar = ttk.Scrollbar(reader_area, orient="vertical", command=self.reader_text.yview)
+        self.reader_text.configure(yscrollcommand=self._reader_scroll_changed)
+        self.reader_scrollbar.pack(side="right", fill="y")
         self.reader_text.pack(side="left", fill="both", expand=True)
         self.reader_text.bind("<Left>", lambda _e: self._reader_key_navigate(-1))
         self.reader_text.bind("<Right>", lambda _e: self._reader_key_navigate(1))
@@ -587,22 +591,76 @@ class NovelReaderApp(tk.Tk):
 
         nav = ttk.Frame(window, padding=(10, 4))
         nav.pack(side="bottom", fill="x")
-        self.reader_window_prev_btn = ttk.Button(nav, text="← Önceki", command=lambda: self.navigate_chapter(-1))
+        self.reader_window_prev_btn = ttk.Button(nav, text="← Önceki", command=lambda: self.navigate_chapter(-1, from_popup=True))
         self.reader_window_prev_btn.pack(side="left")
-        self.reader_window_next_btn = ttk.Button(nav, text="Sonraki →", command=lambda: self.navigate_chapter(1))
+        self.reader_window_next_btn = ttk.Button(nav, text="Sonraki →", command=lambda: self.navigate_chapter(1, from_popup=True))
         self.reader_window_next_btn.pack(side="right")
 
         area = ttk.Frame(window, padding=(10, 0, 10, 10))
         area.pack(fill="both", expand=True)
         self.reader_window_text = tk.Text(area, wrap="word", padx=14, pady=12)
         scroll = ttk.Scrollbar(area, orient="vertical", command=self.reader_window_text.yview)
-        self.reader_window_text.configure(yscrollcommand=scroll.set)
+        self.reader_window_scrollbar = scroll
+        self.reader_window_text.configure(yscrollcommand=self._reader_window_scroll_changed)
         scroll.pack(side="right", fill="y")
         self.reader_window_text.pack(side="left", fill="both", expand=True)
 
         self._sync_reader_window()
         self._apply_theme()
         self._apply_reader_font()
+
+    def _reader_scroll_changed(self, first, last):
+        try:
+            self.reader_scrollbar.set(first, last)
+        except tk.TclError:
+            pass
+        self._sync_reader_scroll(float(first), source="main")
+
+    def _reader_window_scroll_changed(self, first, last):
+        if self.reader_window_scrollbar is not None:
+            try:
+                self.reader_window_scrollbar.set(first, last)
+            except tk.TclError:
+                pass
+        self._sync_reader_scroll(float(first), source="popup")
+
+    def _sync_reader_scroll(self, fraction, source):
+        if self._reader_restore_in_progress:
+            return
+        fraction = max(0.0, min(1.0, fraction))
+        other = self.reader_window_text if source == "main" else self.reader_text
+        if other is not None:
+            try:
+                if abs(float(other.yview()[0]) - fraction) > 0.015:
+                    other.yview_moveto(fraction)
+            except tk.TclError:
+                pass
+        self._schedule_reading_progress_save()
+
+    def _schedule_reading_progress_save(self):
+        if not self.current_reading_folder or self.current_reading_key is None or self._reader_restore_in_progress:
+            return
+        if self._reader_scroll_save_job is not None:
+            try:
+                self.after_cancel(self._reader_scroll_save_job)
+            except tk.TclError:
+                pass
+        self._reader_scroll_save_job = self.after(500, self._save_reading_progress_position)
+
+    def _save_reading_progress_position(self):
+        self._reader_scroll_save_job = None
+        if not self.current_reading_folder or self.current_reading_key is None:
+            return
+        try:
+            fraction = float(self.reader_text.yview()[0])
+            if self.reader_window_text is not None and self.reader_window.winfo_exists():
+                fraction = float(self.reader_window_text.yview()[0])
+            chapter = next((c for c in self.active_chapters if self._chapter_identity(c) == self.current_reading_key), None)
+            if chapter:
+                self.library.save_reading_progress(self.current_reading_folder, chapter, scroll_fraction=fraction)
+        except (OSError, tk.TclError, TypeError, ValueError) as exc:
+            self._write_log(f"[UYARI] Okuma konumu kaydedilemedi: {exc}
+")
 
     def _sync_reader_window(self):
         window = self.reader_window
@@ -624,6 +682,7 @@ class NovelReaderApp(tk.Tk):
         self.reader_window = None
         self.reader_window_text = None
         self.reader_window_title = None
+        self.reader_window_scrollbar = None
         self.reader_window_prev_btn = None
         self.reader_window_next_btn = None
         if window is not None:
@@ -1132,7 +1191,7 @@ class NovelReaderApp(tk.Tk):
             return
         self.read_chapter(chapter, remember=True)
 
-    def read_chapter(self, chapter, remember=True, force_translation=False, force_original=False):
+    def read_chapter(self, chapter, remember=True, force_translation=False, force_original=False, select_main_reader=True):
         title = self._chapter_display_name(chapter)
         translated = bool(chapter.get("translated") and chapter.get("translated_file"))
         if force_translation and not translated:
@@ -1147,19 +1206,36 @@ class NovelReaderApp(tk.Tk):
             content = self.library.read_chapter(self.active_folder, chapter)
             display_title = title + (" — Orijinal" if force_original and translated else " — Kaynak metin (çeviri yok)")
             self.reader_status_var.set("Orijinal kaynak metin gösteriliyor" if force_original else "Bu bölümün Türkçe çevirisi henüz yok; kaynak metin gösteriliyor")
+        metadata_before = self.library.get_metadata(self.active_folder)
+        same_last_chapter = (metadata_before.get("last_read_chapter_id") == chapter.get("chapter_id") or
+                             metadata_before.get("last_read_source_url") == chapter.get("source_url"))
+        saved_scroll = float(metadata_before.get("last_read_scroll", 0.0) or 0.0) if same_last_chapter else 0.0
         self.reader_title.set(display_title)
         self.current_reading_key = self._chapter_identity(chapter)
         self.current_reading_folder = self.active_folder
+        self._reader_restore_in_progress = True
         self.reader_text.delete("1.0", "end")
         self.reader_text.insert("1.0", content)
         self._sync_reader_window()
+        def restore_position():
+            try:
+                fraction = max(0.0, min(1.0, saved_scroll))
+                self.reader_text.yview_moveto(fraction)
+                if self.reader_window_text is not None and self.reader_window.winfo_exists():
+                    self.reader_window_text.yview_moveto(fraction)
+            except (tk.TclError, AttributeError):
+                pass
+            finally:
+                self._reader_restore_in_progress = False
+        self.after_idle(restore_position)
         if remember:
             try:
                 self.library.save_reading_progress(self.active_folder, chapter)
             except Exception as exc:
                 self._write_log(f"[UYARI] Okuma konumu kaydedilemedi: {exc}")
-        self.tabs.select(self.reader_tab)
-        self.reader_text.focus_set()
+        if select_main_reader:
+            self.tabs.select(self.reader_tab)
+            self.reader_text.focus_set()
         self._update_reader_navigation()
 
     @staticmethod
@@ -1239,7 +1315,7 @@ class NovelReaderApp(tk.Tk):
         self.navigate_chapter(delta)
         return "break"
 
-    def navigate_chapter(self, delta):
+    def navigate_chapter(self, delta, from_popup=False):
         if not self.active_chapters or not self.active_folder:
             return
         current = self._current_chapter_index()
@@ -1255,7 +1331,7 @@ class NovelReaderApp(tk.Tk):
         self.chapter_tree.selection_set(str(target))
         self.chapter_tree.focus(str(target))
         self.chapter_tree.see(str(target))
-        self.read_chapter(chapter, remember=True)
+        self.read_chapter(chapter, remember=True, select_main_reader=not from_popup)
 
     @staticmethod
     def _parse_limit(value, label):
@@ -1477,7 +1553,6 @@ class NovelReaderApp(tk.Tk):
                     if self.novel_tree.exists(self.active_folder):
                         self.novel_tree.selection_set(self.active_folder)
                         self._select_novel()
-                        self.tabs.select(self.chapter_tab)
                 elif event == "cover_loaded":
                     self._show_cover_preview(payload)
                 elif event == "cover_failed":
