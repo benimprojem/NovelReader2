@@ -16,6 +16,7 @@ from core.site_registry import load_sites, identify_site
 from core.scraper import SiteScraper
 from core.library import DATA_DIR, Library
 from core.library_audit import audit_library
+from core.library_repair import repair_selected_count_mismatches
 from core.library_backup import create_library_backup, list_library_backups, restore_library_backup
 from core.downloader import download_chapters
 from core.translator import translate_chapters
@@ -578,32 +579,70 @@ class NovelReaderApp(tk.Tk):
     def _show_library_audit_report(self, report):
         window = tk.Toplevel(self)
         window.title("Kütüphane denetim raporu")
-        window.geometry("760x520")
+        window.geometry("900x600")
         summary = (
             f"Denetlenen roman: {report['novels_checked']}    "
-            f"Bulunan sorun: {report['issue_count']}\n"
-            "Bu denetim yalnızca rapor üretir; dosya veya kayıt değiştirilmedi.\n\n"
+            f"Bulunan sorun: {report['issue_count']}\\n"
+            "Denetim salt okunurdur. Yalnızca seçilen sayaç uyuşmazlıkları onarılabilir.\\n"
+            "Eksik dosya, sahipsiz dosya ve belirsiz kayıtlar otomatik değiştirilmez."
         )
-        output = tk.Text(window, wrap="word", padx=10, pady=10)
-        scrollbar = ttk.Scrollbar(window, orient="vertical", command=output.yview)
-        output.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
-        output.pack(side="left", fill="both", expand=True)
-        output.insert("end", summary)
-        if not report["issues"]:
-            output.insert("end", "Tutarsızlık bulunmadı.\n")
-        else:
-            for issue in report["issues"]:
-                output.insert("end", f"[{issue['code']}] ")
-                if issue.get("folder"):
-                    output.insert("end", f"Roman: {issue['folder']} — ")
-                if issue.get("chapter"):
-                    output.insert("end", f"Bölüm: {issue['chapter']} — ")
-                output.insert("end", f"{issue.get('detail', '')}\n")
-                if issue.get("path"):
-                    output.insert("end", f"  {issue['path']}\n")
-                output.insert("end", "\n")
-        output.configure(state="disabled")
+        ttk.Label(window, text=summary, justify="left", wraplength=860).pack(
+            anchor="w", padx=10, pady=10)
+        columns = ("folder", "detail", "path")
+        tree = ttk.Treeview(window, columns=columns, show="tree headings", selectmode="extended")
+        tree.heading("#0", text="Sorun")
+        tree.heading("folder", text="Roman")
+        tree.heading("detail", text="Açıklama")
+        tree.heading("path", text="Dosya")
+        tree.column("#0", width=205, stretch=False)
+        tree.column("folder", width=150, stretch=False)
+        tree.column("detail", width=330)
+        tree.column("path", width=210)
+        tree.pack(fill="both", expand=True, padx=10, pady=(0, 8))
+        self._audit_issue_items = {}
+        for index, issue in enumerate(report["issues"]):
+            iid = f"issue_{index}"
+            detail = issue.get("detail", "")
+            if issue.get("field") in ("downloaded_chapter_count", "translated_chapter_count"):
+                detail = f"{issue['field']}: kayıt={issue.get('saved')}, hesaplanan={issue.get('actual')}"
+            tree.insert("", "end", iid=iid, text=issue["code"],
+                        values=(issue.get("folder", ""), detail, issue.get("path", "")))
+            self._audit_issue_items[iid] = issue
+        self._audit_issue_tree = tree
+        buttons = ttk.Frame(window)
+        buttons.pack(fill="x", padx=10, pady=(0, 10))
+        ttk.Button(buttons, text="Seçili sayaç uyuşmazlıklarını onar",
+                   command=self.start_selected_library_repairs).pack(side="left")
+        ttk.Button(buttons, text="Kapat", command=window.destroy).pack(side="right")
+
+    def start_selected_library_repairs(self):
+        if self._library_operation_blocked():
+            return
+        tree = getattr(self, "_audit_issue_tree", None)
+        selection = tree.selection() if tree and tree.winfo_exists() else ()
+        selected = [self._audit_issue_items[iid] for iid in selection
+                    if iid in self._audit_issue_items
+                    and self._audit_issue_items[iid].get("code") in
+                    ("COUNT_MISMATCH_METADATA", "COUNT_MISMATCH_INDEX")]
+        if not selected:
+            messagebox.showinfo("Onarılabilir sorun seçilmedi",
+                "Yalnızca metadata veya index içindeki indirilen/çevrilen sayaç uyuşmazlıklarını seçin.")
+            return
+        lines = [f"{item['folder']} — {item['field']}: {item.get('saved')} → {item.get('actual')}"
+                 for item in selected]
+        if not messagebox.askyesno("Sayaç onarımını onayla",
+                "Yalnızca seçtiğiniz sayaç alanları değiştirilecek.\\n"
+                "İşlemden önce küçük bir kayıt güvenlik yedeği alınacak.\\n\\n"
+                + "\\n".join(lines) + "\\n\\nDevam edilsin mi?"):
+            return
+        self.status_var.set("Seçilen sayaç uyuşmazlıkları onarılıyor…")
+        def worker():
+            try:
+                result = repair_selected_count_mismatches(selected)
+                self.events.put(("library_repair_done", result))
+            except Exception as exc:
+                self.events.put(("library_repair_error", f"Onarım başarısız: {exc}"))
+        threading.Thread(target=worker, daemon=True, name="NovelReader-Library-Repair").start()
 
     def _build_chapter_tab(self):
         bar = ttk.Frame(self.chapter_tab)
@@ -1726,6 +1765,18 @@ class NovelReaderApp(tk.Tk):
                     self.library_audit_btn.configure(state="normal")
                     self.status_var.set("Kütüphane denetimi başarısız")
                     messagebox.showerror("Kütüphane denetimi", payload)
+                elif event == "library_repair_done":
+                    self.status_var.set(f"Kütüphane sayaç onarımı tamamlandı: {payload['repaired']} alan")
+                    self.refresh_novels()
+                    messagebox.showinfo("Onarım tamamlandı",
+                        f"{payload['repaired']} sayaç alanı düzeltildi.\\n\\n"
+                        f"Güvenlik yedeği:\\n{payload['safety_backup']}\\n\\n"
+                        f"İşlem geçmişi:\\n{payload['history_file']}")
+                    if getattr(self, "_audit_issue_tree", None) and self._audit_issue_tree.winfo_exists():
+                        self._audit_issue_tree.winfo_toplevel().destroy()
+                elif event == "library_repair_error":
+                    self.status_var.set("Kütüphane onarımı başarısız")
+                    messagebox.showerror("Kütüphane onarımı", payload)
                 elif event == "library_backup_done":
                     self.library_backup_btn.configure(state="normal")
                     self.status_var.set("Kütüphane yedeği oluşturuldu")
