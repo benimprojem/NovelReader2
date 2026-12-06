@@ -583,8 +583,8 @@ class NovelReaderApp(tk.Tk):
         window.geometry("900x600")
         summary = (
             f"Denetlenen roman: {report['novels_checked']}    "
-            f"Bulunan sorun: {report['issue_count']}\\n"
-            "Denetim salt okunurdur. Yalnızca seçilen sayaç uyuşmazlıkları onarılabilir.\\n"
+            f"Bulunan sorun: {report['issue_count']}\n"
+            "Denetim salt okunurdur. Yalnızca seçilen sayaç uyuşmazlıkları onarılabilir.\n"
             "Eksik dosya, sahipsiz dosya ve belirsiz kayıtlar otomatik değiştirilmez."
         )
         ttk.Label(window, text=summary, justify="left", wraplength=860).pack(
@@ -637,9 +637,9 @@ class NovelReaderApp(tk.Tk):
              f"{item['folder']} — {item.get('chapter')}: dosya mevcut, indirildi işareti açılacak")
             for item in selected]
         if not messagebox.askyesno("Sayaç onarımını onayla",
-                "Yalnızca seçtiğiniz sayaç alanları ve doğrulanmış indirme işaretleri değiştirilecek.\\n"
-                "Sayaçlar eşitlenecek; işlemden önce küçük bir kayıt güvenlik yedeği alınacak.\\n\\n"
-                + "\\n".join(lines) + "\\n\\nDevam edilsin mi?"):
+                "Yalnızca seçtiğiniz sayaç alanları ve doğrulanmış indirme işaretleri değiştirilecek.\n"
+                "Sayaçlar eşitlenecek; işlemden önce küçük bir kayıt güvenlik yedeği alınacak.\n\n"
+                + "\n".join(lines) + "\n\nDevam edilsin mi?"):
             return
         if getattr(self, "_library_repair_running", False):
             return
@@ -1780,9 +1780,9 @@ class NovelReaderApp(tk.Tk):
                     self.status_var.set(f"Kütüphane sayaç onarımı tamamlandı: {payload['repaired']} alan")
                     self.refresh_novels()
                     messagebox.showinfo("Onarım tamamlandı",
-                        f"{payload['repaired']} sayaç alanı düzeltildi.\\n\\n"
-                        f"Güvenlik yedeği:\\n{payload['safety_backup']}\\n\\n"
-                        f"İşlem geçmişi:\\n{payload['history_file']}")
+                        f"{payload['repaired']} sayaç alanı düzeltildi.\n\n"
+                        f"Güvenlik yedeği:\n{payload['safety_backup']}\n\n"
+                        f"İşlem geçmişi:\n{payload['history_file']}")
                     if getattr(self, "_audit_issue_tree", None) and self._audit_issue_tree.winfo_exists():
                         self._audit_issue_tree.winfo_toplevel().destroy()
                 elif event == "library_repair_error":
