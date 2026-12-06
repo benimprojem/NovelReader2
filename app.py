@@ -473,7 +473,7 @@ class NovelReaderApp(tk.Tk):
         self.preview_text.configure(yscrollcommand=preview_y.set)
         preview_y.pack(side="right", fill="y")
         self.preview_text.pack(side="left", fill="both", expand=True)
-        self.novel_tree.bind("<<TreeviewSelect>>", lambda _e: self._select_novel())
+        self.novel_tree.bind("<<TreeviewSelect>>", lambda _e: self._select_novel() if self.novel_tree.selection() else None)
         self.novel_tree.bind("<Double-1>", self.open_novel_for_reading)
 
     def show_library_backup_manager(self):
