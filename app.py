@@ -584,7 +584,7 @@ class NovelReaderApp(tk.Tk):
         summary = (
             f"Denetlenen roman: {report['novels_checked']}    "
             f"Bulunan sorun: {report['issue_count']}\n"
-            "Denetim salt okunurdur. Yalnızca seçilen sayaç uyuşmazlıkları onarılabilir.\n"
+            "Denetim salt okunurdur. Yalnızca seçilen sayaçlar ve doğrulanmış indirme işaretleri onarılabilir.\n"
             "Eksik dosya, sahipsiz dosya ve belirsiz kayıtlar otomatik değiştirilmez."
         )
         ttk.Label(window, text=summary, justify="left", wraplength=860).pack(
@@ -614,7 +614,7 @@ class NovelReaderApp(tk.Tk):
         self._audit_issue_tree = tree
         buttons = ttk.Frame(window)
         buttons.pack(fill="x", padx=10, pady=(0, 10))
-        ttk.Button(buttons, text="Seçili sayaç uyuşmazlıklarını onar",
+        ttk.Button(buttons, text="Seçili güvenli sorunları onar",
                    command=self.start_selected_library_repairs).pack(side="left")
         ttk.Button(buttons, text="Kapat", command=window.destroy).pack(side="right")
 
@@ -1777,10 +1777,10 @@ class NovelReaderApp(tk.Tk):
                     self.status_var.set("Kütüphane denetimi başarısız")
                     messagebox.showerror("Kütüphane denetimi", payload)
                 elif event == "library_repair_done":
-                    self.status_var.set(f"Kütüphane sayaç onarımı tamamlandı: {payload['repaired']} alan")
+                    self.status_var.set(f"Kütüphane onarımı tamamlandı: {payload['repaired']} değişiklik")
                     self.refresh_novels()
                     messagebox.showinfo("Onarım tamamlandı",
-                        f"{payload['repaired']} sayaç alanı düzeltildi.\n\n"
+                        f"{payload['repaired']} değişiklik uygulandı.\n\n"
                         f"Güvenlik yedeği:\n{payload['safety_backup']}\n\n"
                         f"İşlem geçmişi:\n{payload['history_file']}")
                     if getattr(self, "_audit_issue_tree", None) and self._audit_issue_tree.winfo_exists():
