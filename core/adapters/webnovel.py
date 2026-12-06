@@ -210,8 +210,16 @@ class WebNovelAdapter:
 
     def fetch_next_chapter_url(self, chapter_url, base_url):
         book_id, chapter_id = self._ids(chapter_url)
-        chapter = self._chapter_info(book_id, chapter_id, chapter_url)
-        next_id = str(chapter.get("nextChapterId") or "")
-        if not next_id or next_id == "0":
-            return ""
-        return self._chapter_url(base_url, next_id, chapter.get("nextChapterName"))
+        try:
+            chapter = self._chapter_info(book_id, chapter_id, chapter_url)
+            next_id = str(chapter.get("nextChapterId") or "")
+            if not next_id or next_id == "0":
+                return ""
+            return self._chapter_url(base_url, next_id, chapter.get("nextChapterName"))
+        except Exception:
+            # Resume operations also need a fallback when the API is blocked.
+            html = self.scraper.fetch(chapter_url)
+            soup = BeautifulSoup(html, "html.parser")
+            return self.scraper._find_next_chapter_url(
+                soup, chapter_url, base_url, self.config.get("chapter_discovery", {})
+            )
