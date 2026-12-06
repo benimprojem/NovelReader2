@@ -1159,6 +1159,11 @@ class NovelReaderApp(tk.Tk):
 
     def _chapter_display_name(self, chapter, index=None, novel_title=""):
         """Build a display-only chapter title; never alter chapter identity or file paths."""
+        source_url = str(chapter.get("source_url") or "")
+        if getattr(self.active_site, "get", lambda *_: None)("id") == "freewebnovel":
+            match = re.search(r"/chapter-(\d+)(?:-[^/]+)?(?:\.html)?/?$", urlparse(source_url).path, flags=re.I)
+            if match:
+                return f"Chapter {match.group(1)}"
         title = chapter.get("resolved_title") or chapter.get("title") or ""
         title = SiteScraper._clean_chapter_title(str(title), novel_title)
         if title:
