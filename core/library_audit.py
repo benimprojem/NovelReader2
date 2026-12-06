@@ -105,10 +105,15 @@ def audit_library():
             elif local_file:
                 path = _safe_local_path(folder, local_file)
                 if path and path.is_file():
-                    issues.append({"code": "FILE_WITHOUT_DOWNLOADED_FLAG", "folder": folder.name,
-                                  "chapter": label, "chapter_id": chapter.get("chapter_id"),
-                                  "local_file": local_file, "path": str(path),
-                                  "detail": "file exists but record is not marked downloaded"})
+                    if path.stat().st_size > 0:
+                        issues.append({"code": "FILE_WITHOUT_DOWNLOADED_FLAG", "folder": folder.name,
+                                      "chapter": label, "chapter_id": chapter.get("chapter_id"),
+                                      "local_file": local_file, "path": str(path),
+                                      "detail": "file exists but record is not marked downloaded"})
+                    else:
+                        issues.append({"code": "LOCAL_FILE_EMPTY_WITHOUT_FLAG", "folder": folder.name,
+                                      "chapter": label, "path": str(path),
+                                      "detail": "local file is empty and record is not marked downloaded"})
 
             if translated_file:
                 path = _safe_local_path(folder, translated_file)
