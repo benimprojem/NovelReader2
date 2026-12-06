@@ -453,7 +453,7 @@ class NovelReaderApp(tk.Tk):
                 report = audit_library()
                 self.events.put(("library_audit_done", report))
             except Exception as exc:
-                self.events.put(("error", f"Kütüphane denetimi başarısız: {exc}"))
+                self.events.put(("library_audit_error", f"Kütüphane denetimi başarısız: {exc}"))
             finally:
                 self._library_audit_running = False
 
@@ -1600,6 +1600,10 @@ class NovelReaderApp(tk.Tk):
                     report = payload
                     self.status_var.set(f"Kütüphane denetimi tamamlandı: {report['issue_count']} sorun")
                     self._show_library_audit_report(report)
+                elif event == "library_audit_error":
+                    self.library_audit_btn.configure(state="normal")
+                    self.status_var.set("Kütüphane denetimi başarısız")
+                    messagebox.showerror("Kütüphane denetimi", payload)
                 elif event == "error":
                     self.add_btn.configure(state="normal")
                     self.status_var.set("İşlem başarısız")
