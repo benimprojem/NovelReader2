@@ -15,7 +15,7 @@ from PIL import Image, ImageTk
 from core.site_registry import load_sites, identify_site
 from core.scraper import SiteScraper
 from core.library import DATA_DIR, Library
-from core.library_view import LIBRARY_PAGE_SIZE, page_bounds
+from core.library_view import (LIBRARY_PAGE_SIZE, build_novel_search_index,\n                               find_next_novel_match, page_bounds)
 from core.library_audit import audit_library
 from core.library_repair import repair_selected_count_mismatches
 from core.library_backup import create_library_backup, list_library_backups, restore_library_backup
@@ -1104,11 +1104,7 @@ class NovelReaderApp(tk.Tk):
         # O(total chapters) disk I/O and rewrote metadata/index files on each refresh.
         # Legacy records are normalized lazily when the user opens that novel.
         self._novel_entries = self.library.list_novels()
-        self._novel_search_index = {
-            str(item.get("folder") or ""): " ".join(str(item.get(key) or "") for key in
-                ("title", "author", "site_name", "site_id", "folder")).casefold()
-            for item in self._novel_entries
-        }
+        self._novel_search_index = build_novel_search_index(self._novel_entries)
         selected = selected_novel or selected_download
         if selected:
             selected_index = next((i for i, item in enumerate(self._novel_entries)
@@ -1202,10 +1198,6 @@ class NovelReaderApp(tk.Tk):
         query = self.novel_search_var.get().strip().casefold()
         if not query:
             return
-        folders = [str(item.get("folder") or "") for item in self._novel_entries]
-        folders = [folder for folder in folders if folder]
-        if not folders:
-            return
         current = self.novel_tree.selection()
         if current:
             current_folder = current[0]
@@ -1213,14 +1205,16 @@ class NovelReaderApp(tk.Tk):
             current_folder = self._last_search_folder
         else:
             current_folder = None
-        start = folders.index(current_folder) + 1 if current_folder in folders else 0
-        ordered = folders[start:] + folders[:start]
-        match = next((folder for folder in ordered
-                      if query in self._novel_search_index.get(folder, "")), None)
+        match = find_next_novel_match(
+            self._novel_entries, self._novel_search_index, query, current_folder
+        )
         if match is None:
             messagebox.showinfo("Roman bulunamadı", f"'{self.novel_search_var.get()}' için eşleşme bulunamadı.")
             return
-        match_index = folders.index(match)
+        match_index = next(
+            index for index, item in enumerate(self._novel_entries)
+            if item.get("folder") == match
+        )
         self.library_page = match_index // LIBRARY_PAGE_SIZE
         self._render_library_page()
         self.novel_tree.selection_set(match)
