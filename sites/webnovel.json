@@ -1,0 +1,66 @@
+{
+  "id": "webnovel",
+  "name": "WebNovel",
+  "domain": "webnovel.com",
+  "enabled": true,
+  "adapter": "webnovel",
+  "selectors": {
+    "title": [
+      "h1",
+      "meta[property='og:title']",
+      "title"
+    ],
+    "cover": [
+      "meta[property='og:image']",
+      ".book-cover img",
+      ".book-cover",
+      "img.book-cover"
+    ],
+    "description": [
+      "meta[name='description']",
+      "meta[property='og:description']",
+      ".book-intro",
+      ".book-desc"
+    ],
+    "author": [
+      "a[href*='/author/']",
+      ".author-name",
+      ".book-author"
+    ],
+    "status": [
+      ".book-status",
+      ".book-info .status"
+    ],
+    "genres": [
+      "a[href*='/tag/']",
+      ".book-tag a",
+      ".genre a"
+    ],
+    "chapter_title": [
+      ".cha-tit",
+      "h1",
+      "h2",
+      "title"
+    ],
+    "chapter_content": [
+      ".cha-content",
+      ".cha-words"
+    ]
+  },
+  "chapter_discovery": {
+    "strategy": "api_chain",
+    "preserve_page_order": true
+  },
+  "endpoints": {
+    "chapter_content": "https://www.webnovel.com/go/pcm/chapter/getContent",
+    "chapter_list": "https://www.webnovel.com/apiajax/chapter/GetChapterList"
+  },
+  "content_cleanup": {
+    "remove_selectors": [
+      ".cha-words .chapter-tools",
+      ".cha-content .ad-container"
+    ],
+    "remove_exact_lines": [],
+    "remove_text_patterns": []
+  }
+}
