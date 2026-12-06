@@ -605,6 +605,18 @@ class SiteScraper:
         title = self._first_value(soup, "chapter_title", chapter_url)
         if title:
             title = re.sub(r"\s*[|–-]\s*(NovelBuddy|Free Web Novel|FreeWebNovel).*?$", "", title, flags=re.I).strip()
+        # FreeWebNovel chapter URLs are canonical and consistently encode the
+        # chapter number (chapter-1, chapter-2, ...). Page headings often return
+        # the novel title or a stale template title, so use the URL as the
+        # authoritative display title for this site.
+        if self.config.get("id") == "freewebnovel":
+            chapter_match = re.search(
+                r"/chapter-(\d+)(?:-[^/]+)?(?:\.html)?/?$",
+                urlparse(chapter_url).path,
+                flags=re.I,
+            )
+            if chapter_match:
+                title = f"Chapter {chapter_match.group(1)}"
         content = ""
         # Selectors are ordered from the most specific content container to broader
         # fallbacks. Use the first plausible match instead of the longest wrapper,
