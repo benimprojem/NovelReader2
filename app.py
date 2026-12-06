@@ -347,7 +347,7 @@ class NovelReaderApp(tk.Tk):
         split.add(novel_frame, weight=2)
         split.add(log_frame, weight=3)
 
-        self.download_tree = ttk.Treeview(novel_frame, columns=("site", "total", "downloaded", "status"), show="tree headings")
+        self.download_tree = ttk.Treeview(novel_frame, columns=("total", "downloaded", "status", "site"), show="tree headings")
         self.download_tree.heading("#0", text="Roman")
         self.download_tree.heading("site", text="Site")
         self.download_tree.heading("total", text="Sitedeki bölüm")
