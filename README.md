@@ -508,14 +508,17 @@ Yedekler görünüm ve pencere ayarlarını içermez. Yedek dosyalarını elle d
 
 Mevcut yapılandırmalarda şu siteler bulunur:
 
-| Site | Yapılandırma |
-|---|---|
-| FreeWebNovel | `sites/freewebnovel.json` |
-| NovelBuddy | `sites/novelbuddy.json` |
+| Site | Yapılandırma | Bölüm keşfi |
+|---|---|---|
+| FreeWebNovel | `sites/freewebnovel.json` | Next bağlantısı |
+| NovelBuddy | `sites/novelbuddy.json` | Next bağlantısı |
+| WebNovel | `sites/webnovel.json` | Bölüm API zinciri |
 
-Destek, ilgili sitenin mevcut HTML yapısına ve yapılandırma seçicilerine bağlıdır. Siteler tasarımlarını veya erişim politikalarını değiştirdiğinde indirme sistemi etkilenebilir.
+WebNovel okuyucusu aşağı kaydırıldıkça yeni bölümleri aynı sayfaya ekler. NovelReader bu davranışı tarayıcı kaydırmasını taklit ederek değil, WebNovel'in bölüm API'sinden `nextChapterId` değerini takip ederek kullanır. Bu özel davranış `core/adapters/webnovel.py` içinde tutulur; diğer sitelerin ortak indirme akışı değiştirilmez.
 
-Yeni site desteği eklemek için çoğunlukla sitenin başlık, bölüm içeriği, başlangıç bölümü ve sonraki bölüm bağlantısını tanımlayan yapılandırma gerekir. Her sitenin aynı yöntemle çalışacağı garanti edilmez.
+WebNovel desteği ücretsiz erişilebilen bölüm içeriği için tasarlanmıştır. Kilitli/VIP bölümler, API yanıt biçimi değişiklikleri veya sitenin erişim engelleri indirmeyi durdurabilir. Gerçek roman üzerinde ilk deneme yapıldığında bölüm başlığı, içerik ve sonraki bölüm bağlantısı ayrıca doğrulanmalıdır.
+
+Yeni site desteği çoğunlukla JSON yapılandırmasıyla eklenir. Site özel bir API veya farklı bir okuma davranışı kullanıyorsa ayrı bir adapter tanımlanabilir. Siteler tasarımlarını veya erişim politikalarını değiştirdiğinde yapılandırma ya da adapter güncellemesi gerekebilir.
 
 ---
 
