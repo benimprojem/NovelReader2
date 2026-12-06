@@ -97,6 +97,21 @@ class LibraryRepairTests(unittest.TestCase):
                 self.assertTrue(Path(result["safety_backup"]).is_file())
                 self.assertEqual((folder / "chapters" / "c1.txt").read_text(encoding="utf-8"), "original chapter")
 
+    def test_empty_local_file_is_not_offered_as_safe_download_flag_repair(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data, novels, folder = self._fixture(temp)
+            (folder / "chapters" / "c1.txt").write_text("", encoding="utf-8")
+            chapters_path = folder / "chapters.json"
+            chapters = json.loads(chapters_path.read_text(encoding="utf-8"))
+            chapters["chapters"][0]["downloaded"] = False
+            chapters_path.write_text(json.dumps(chapters), encoding="utf-8")
+            contexts = self._patch_paths(data, novels)
+            with contexts[0], contexts[1], contexts[2], contexts[3], contexts[4], contexts[5], contexts[6], contexts[7], contexts[8], contexts[9], contexts[10]:
+                report = audit_module.audit_library()
+                codes = {issue["code"] for issue in report["issues"]}
+                self.assertIn("LOCAL_FILE_EMPTY_WITHOUT_FLAG", codes)
+                self.assertNotIn("FILE_WITHOUT_DOWNLOADED_FLAG", codes)
+
     def test_refuses_non_counter_repairs(self):
         with tempfile.TemporaryDirectory() as temp:
             data, novels, _folder = self._fixture(temp)
