@@ -498,7 +498,8 @@ class NovelReaderApp(tk.Tk):
             messagebox.showwarning("İşlem devam ediyor",
                 "İndirme veya çeviri çalışırken kütüphane yedekleme/geri yükleme yapılmamalı. Önce işlemi tamamlayın veya durdurun.")
             return True
-        if getattr(self, "_library_backup_running", False) or getattr(self, "_library_restore_running", False):
+        if (getattr(self, "_library_backup_running", False) or getattr(self, "_library_restore_running", False)
+                or getattr(self, "_library_repair_running", False)):
             messagebox.showwarning("Kütüphane işlemi devam ediyor",
                 "Yedekleme veya geri yükleme sürerken indirme/çeviri başlatılamaz. İşlemin tamamlanmasını bekleyin.")
             return True
@@ -635,6 +636,9 @@ class NovelReaderApp(tk.Tk):
                 "İşlemden önce küçük bir kayıt güvenlik yedeği alınacak.\\n\\n"
                 + "\\n".join(lines) + "\\n\\nDevam edilsin mi?"):
             return
+        if getattr(self, "_library_repair_running", False):
+            return
+        self._library_repair_running = True
         self.status_var.set("Seçilen sayaç uyuşmazlıkları onarılıyor…")
         def worker():
             try:
@@ -642,6 +646,8 @@ class NovelReaderApp(tk.Tk):
                 self.events.put(("library_repair_done", result))
             except Exception as exc:
                 self.events.put(("library_repair_error", f"Onarım başarısız: {exc}"))
+            finally:
+                self._library_repair_running = False
         threading.Thread(target=worker, daemon=True, name="NovelReader-Library-Repair").start()
 
     def _build_chapter_tab(self):
