@@ -493,6 +493,10 @@ class NovelReaderApp(tk.Tk):
             messagebox.showwarning("İşlem devam ediyor",
                 "İndirme veya çeviri çalışırken kütüphane yedekleme/geri yükleme yapılmamalı. Önce işlemi tamamlayın veya durdurun.")
             return True
+        if getattr(self, "_library_backup_running", False) or getattr(self, "_library_restore_running", False):
+            messagebox.showwarning("Kütüphane işlemi devam ediyor",
+                "Yedekleme veya geri yükleme sürerken indirme/çeviri başlatılamaz. İşlemin tamamlanmasını bekleyin.")
+            return True
         return False
 
     def start_library_backup(self):
@@ -1525,6 +1529,8 @@ class NovelReaderApp(tk.Tk):
         if self.download_running:
             messagebox.showinfo("İndirme sürüyor", "Bir indirme görevi zaten çalışıyor. Önce onu bitirin veya durdurun.")
             return
+        if self._library_operation_blocked():
+            return
         try:
             limit = self._parse_limit(self.download_limit_var.get(), "İndirme miktarı")
         except ValueError as exc:
@@ -1568,6 +1574,8 @@ class NovelReaderApp(tk.Tk):
             messagebox.showinfo("Roman seçilmedi", "Çeviri için Novel List içinden bir roman seçin."); return
         if self.translate_running:
             messagebox.showinfo("Çeviri sürüyor", "Bir çeviri görevi zaten çalışıyor. Önce onu bitirin veya durdurun."); return
+        if self._library_operation_blocked():
+            return
         try:
             limit = self._parse_limit(self.translate_limit_var.get(), "Çeviri miktarı")
         except ValueError as exc:
@@ -1634,6 +1642,8 @@ class NovelReaderApp(tk.Tk):
         threading.Thread(target=worker, daemon=True, name="NovelReader-Translate").start()
 
     def translate_missing(self):
+        if self._library_operation_blocked():
+            return
         """Retry only older chapters marked failed or served as original fallback."""
         folder = self._selected_novel_for_translation()
         if not folder:
