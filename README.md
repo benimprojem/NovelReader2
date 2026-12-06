@@ -561,7 +561,7 @@ Son arayüz ve Reader iyileştirmeleri:
 - **Roman ekleme sekmesi:** Roman bilgileri ve bölüm bağlantıları kaydedildiğinde uygulama artık otomatik olarak Chapters sekmesine geçmez; mevcut sekme açık kalır.
 - **Daha düzenli kontroller:** Tema düğmesi Downloads alanından Görünüm sekmesine taşındı. Downloads sekmesinde indirme başlatma düğmesi bölüm sayısı alanının hemen arkasına alındı. Novel List sekmesinde çeviri kontrolleri ayrı satıra taşındı ve yönlendirme metni sadeleştirildi.
 
-Bu değişiklikler kaynak kodunda uygulanmış ve kod düzeyinde kontrol edilmiştir. Ayrı pencere davranışı ve diğer arayüz ayrıntıları için farklı Windows ekran/tema koşullarında kullanıcı testi sürmektedir.
+Bu değişiklikler kaynak kodunda uygulanmıştır. FreeWebNovel başlıkları ve okuma ilerlemesinin saklanması için `tests/test_core.py` içine regresyon testleri eklendi. Bu oturumda test paketi ve Windows GUI uçtan uca çalıştırılmadı; ayrı pencere davranışı, elektrik kesintisi sonrası konumun geri yüklenmesi ve diğer arayüz ayrıntıları kullanıcı testiyle doğrulanmalıdır.
 
 ---
 
