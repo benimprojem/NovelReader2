@@ -12,7 +12,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
-from .library import DATA_DIR, NOVELS_DIR, INDEX_FILE
+from .library import DATA_DIR, NOVELS_DIR, INDEX_FILE, _LIBRARY_LOCK
 
 BACKUP_DIR = DATA_DIR / "backups"
 MANIFEST_NAME = "manifest.json"
@@ -45,6 +45,12 @@ def _library_files():
 
 
 def create_library_backup():
+    """Create a consistent timestamped snapshot under the library lock."""
+    with _LIBRARY_LOCK:
+        return _create_library_backup_locked()
+
+
+def _create_library_backup_locked():
     """Create a new timestamped archive without overwriting prior backups."""
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     now = datetime.now().astimezone()
@@ -202,6 +208,12 @@ def list_library_backups():
 
 
 def restore_library_backup(backup_path):
+    """Restore under the library lock, preserving a pre-restore safety copy."""
+    with _LIBRARY_LOCK:
+        return _restore_library_backup_locked(backup_path)
+
+
+def _restore_library_backup_locked(backup_path):
     """Validate, make a safety backup, stage, then swap library data with rollback."""
     manifest, expected = _validated_archive(backup_path)
     safety = create_library_backup()
