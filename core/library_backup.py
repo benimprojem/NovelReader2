@@ -55,8 +55,9 @@ def create_library_backup():
         destination = BACKUP_DIR / f"backup_{stamp}_{suffix:02d}.zip"
         suffix += 1
 
+    sources = _library_files()
     file_rows = []
-    for source, archive_name in _library_files():
+    for source, archive_name in sources:
         file_rows.append({
             "path": archive_name,
             "size": source.stat().st_size,
@@ -73,12 +74,21 @@ def create_library_backup():
     try:
         with zipfile.ZipFile(temp_name, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
             archive.writestr(MANIFEST_NAME, json.dumps(manifest, ensure_ascii=False, indent=2))
-            for source, archive_name in _library_files():
+            for source, archive_name in sources:
                 archive.write(source, archive_name)
         with zipfile.ZipFile(temp_name, "r") as archive:
             bad = archive.testzip()
             if bad:
                 raise ValueError(f"Yedek doğrulaması başarısız: {bad}")
+            verified_manifest = _read_manifest(archive)
+            expected_names = {row["path"] for row in verified_manifest["files"]}
+            archive_names = {name for name in archive.namelist() if name != MANIFEST_NAME}
+            if archive_names != expected_names:
+                raise ValueError("Yedek oluşturulurken dosya listesi değişti; yedek yayınlanmadı.")
+            for row in verified_manifest["files"]:
+                data = archive.read(row["path"])
+                if len(data) != row["size"] or hashlib.sha256(data).hexdigest() != row["sha256"]:
+                    raise ValueError(f"Yedek oluşturulurken dosya değişti: {row['path']}")
         os.replace(temp_name, destination)
     finally:
         try:
@@ -102,10 +112,11 @@ def _read_manifest(archive):
 
 
 def _validate_member_name(name):
-    if not isinstance(name, str) or not name or "\\\\" in name:
+    if not isinstance(name, str) or not name or "\\" in name:
         raise ValueError("Yedekte geçersiz dosya yolu bulundu.")
+    raw_parts = name.split("/")
     path = PurePosixPath(name)
-    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+    if path.is_absolute() or any(part in ("", ".", "..") for part in raw_parts):
         raise ValueError(f"Yedekte güvenli olmayan yol bulundu: {name}")
     if name != "library.json" and not name.startswith("novels/"):
         raise ValueError(f"Yedekte izin verilmeyen veri bulundu: {name}")
