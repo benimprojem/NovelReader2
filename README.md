@@ -650,6 +650,10 @@ Bu alanın önceliği, kütüphane kayıtlarının gerçek dosyalarla tutarlı k
 
 **Kabul ölçütü:** Büyük kütüphanelerde arama ve listeleme arayüzü kullanılabilir kalır; filtreleme bölüm kimliklerini veya okuma konumunu değiştirmez.
 
+**İlk uygulama adımı:** `core/library_audit.py` içinde salt okunur bir kütüphane denetimi ve Novel List sekmesinde **Kütüphaneyi denetle** düğmesi eklendi. Denetim; eksik/bozuk metadata ve bölüm kayıtlarını, eksik/boş dosyaları, dosya-kayıt eşleşmelerini, yetkisiz dosya yollarını, sahipsiz bölüm/çeviri dosyalarını ve metadata/index sayaç uyuşmazlıklarını raporlar. Denetim arka planda çalışır ve mevcut dosyaları değiştirmez. İlk regresyon testleri `tests/test_library_audit.py` içine eklendi.
+
+Bu ilk teslimat LIB-001, LIB-002 ve LIB-004 için denetim/raporlama temelidir; onarım, yedekleme/geri yükleme ve büyük kütüphane optimizasyonu henüz uygulanmış değildir.
+
 **Önerilen uygulama sırası:** LIB-001 → LIB-002 → LIB-004 → LIB-003 → LIB-005 → LIB-006. Önce güvenilir denetim ve sayaç doğrulaması yapılmalı; onarım, yedekleme ve performans çalışmaları bu doğrulanmış temel üzerine kurulmalıdır.
 
 ### Okuma deneyimi
