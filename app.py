@@ -332,17 +332,17 @@ class NovelReaderApp(tk.Tk):
         split.add(novel_frame, weight=2)
         split.add(log_frame, weight=3)
 
-        self.download_tree = ttk.Treeview(novel_frame, columns=("site", "total", "downloaded", "status"), show="tree headings")
+        self.download_tree = ttk.Treeview(novel_frame, columns=("total", "downloaded", "status", "site"), show="tree headings")
         self.download_tree.heading("#0", text="Roman")
-        self.download_tree.heading("site", text="Site")
         self.download_tree.heading("total", text="Sitedeki bölüm")
         self.download_tree.heading("downloaded", text="İndirilen")
         self.download_tree.heading("status", text="Durum")
+        self.download_tree.heading("site", text="Site")
         self.download_tree.column("#0", width=430, minwidth=180, stretch=False)
-        self.download_tree.column("site", width=140, minwidth=90, anchor="center", stretch=False)
         self.download_tree.column("total", width=120, minwidth=90, anchor="center", stretch=False)
         self.download_tree.column("downloaded", width=100, minwidth=80, anchor="center", stretch=False)
         self.download_tree.column("status", width=105, minwidth=85, anchor="center", stretch=False)
+        self.download_tree.column("site", width=140, minwidth=90, anchor="center", stretch=False)
         self.download_tree.grid(row=0, column=0, sticky="nsew")
         download_y = ttk.Scrollbar(novel_frame, orient="vertical", command=self.download_tree.yview)
         download_x = ttk.Scrollbar(novel_frame, orient="horizontal", command=self.download_tree.xview)
@@ -1146,7 +1146,7 @@ class NovelReaderApp(tk.Tk):
             self.novel_tree.insert("", "end", iid=folder, text=title,
                 values=(total, downloaded, translated, novel.get("author", ""), publication_status, site_name))
             self.download_tree.insert("", "end", iid=folder, text=title,
-                values=(site_name, total, downloaded, publication_status))
+                values=(total, downloaded, publication_status, site_name))
 
         label = f"Sayfa {self.library_page + 1} / {page_count}  ·  {len(self._novel_entries)} roman"
         self.novel_page_label.configure(text=label)
@@ -1185,7 +1185,7 @@ class NovelReaderApp(tk.Tk):
             self.novel_tree.item(folder, values=(total, downloaded, translated,
                 novel.get("author", ""), status, site))
         if self.download_tree.exists(folder):
-            self.download_tree.item(folder, values=(site, total, downloaded, status))
+            self.download_tree.item(folder, values=(total, downloaded, status, site))
         self._novel_search_index[folder] = " ".join(str(novel.get(key) or "") for key in
             ("title", "author", "site_name", "site_id", "folder")).casefold()
         for index, item in enumerate(self._novel_entries):
