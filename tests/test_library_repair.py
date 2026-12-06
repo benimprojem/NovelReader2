@@ -66,6 +66,37 @@ class LibraryRepairTests(unittest.TestCase):
                 self.assertTrue(Path(result["safety_backup"]).is_file())
                 self.assertTrue(Path(result["history_file"]).is_file())
 
+    def test_repairs_selected_existing_download_file_flag_and_syncs_counts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data, novels, folder = self._fixture(temp)
+            chapters_path = folder / "chapters.json"
+            chapters = json.loads(chapters_path.read_text(encoding="utf-8"))
+            chapters["chapters"][0]["downloaded"] = False
+            chapters_path.write_text(json.dumps(chapters), encoding="utf-8")
+            metadata_path = folder / "metadata.json"
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            metadata["downloaded_chapter_count"] = 0
+            metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+            index_path = data / "library.json"
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+            index["novels"][0]["downloaded_chapter_count"] = 0
+            index_path.write_text(json.dumps(index), encoding="utf-8")
+            contexts = self._patch_paths(data, novels)
+            with contexts[0], contexts[1], contexts[2], contexts[3], contexts[4], contexts[5], contexts[6], contexts[7], contexts[8], contexts[9], contexts[10]:
+                report = audit_module.audit_library()
+                selected = [issue for issue in report["issues"]
+                            if issue["code"] == "FILE_WITHOUT_DOWNLOADED_FLAG"]
+                self.assertEqual(len(selected), 1)
+                result = repair_module.repair_selected_count_mismatches(selected)
+                repaired_chapters = json.loads(chapters_path.read_text(encoding="utf-8"))
+                repaired_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                repaired_index = json.loads(index_path.read_text(encoding="utf-8"))
+                self.assertTrue(repaired_chapters["chapters"][0]["downloaded"])
+                self.assertEqual(repaired_metadata["downloaded_chapter_count"], 1)
+                self.assertEqual(repaired_index["novels"][0]["downloaded_chapter_count"], 1)
+                self.assertTrue(Path(result["safety_backup"]).is_file())
+                self.assertEqual((folder / "chapters" / "c1.txt").read_text(encoding="utf-8"), "original chapter")
+
     def test_refuses_non_counter_repairs(self):
         with tempfile.TemporaryDirectory() as temp:
             data, novels, _folder = self._fixture(temp)
