@@ -250,15 +250,32 @@ def _restore_library_backup_locked(backup_path):
         for name in expected:
             if name.endswith(("/metadata.json", "/chapters.json")):
                 json.loads(stage.joinpath(*PurePosixPath(name).parts).read_text(encoding="utf-8"))
-        for name in expected:
+        # Restore the selected scope as a snapshot: remove later files in that
+        # scope that were not present in the archive, without touching the other scope.
+        target_names = set(expected)
+        if backup_type == "records" and INDEX_FILE.is_file():
+            target_names.add("library.json")
+        if NOVELS_DIR.exists():
+            for current in NOVELS_DIR.rglob("*"):
+                if current.is_symlink():
+                    raise ValueError(f"Geri yükleme güvenlik nedeniyle sembolik bağlantıyı kabul etmiyor: {current}")
+                if not current.is_file():
+                    continue
+                is_record = current.name in ("metadata.json", "chapters.json")
+                if (backup_type == "records" and is_record) or (backup_type == "content" and not is_record):
+                    target_names.add(current.relative_to(DATA_DIR).as_posix())
+        for name in sorted(target_names):
             live = DATA_DIR.joinpath(*PurePosixPath(name).parts)
             staged = stage.joinpath(*PurePosixPath(name).parts)
             old = previous.joinpath(*PurePosixPath(name).parts)
             if live.exists():
                 old.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(live, old)
-            live.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(staged, live)
+            if staged.exists():
+                live.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(staged, live)
+            else:
+                live.unlink(missing_ok=True)
             installed.append((live, old))
         return {"restored": str(backup_path), "created_at": manifest.get("created_at", ""),
                 "backup_type": backup_type, "safety_backup": safety["path"]}
