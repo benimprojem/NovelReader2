@@ -79,6 +79,7 @@ class LibraryBackupTests(unittest.TestCase):
         backup_module.restore_library_backup(records["path"])
         self.assertEqual(json.loads((self.novels / "one" / "metadata.json").read_text(encoding="utf-8"))["title"], "Original")
         self.assertEqual((self.novels / "one" / "chapter_1.txt").read_text(encoding="utf-8"), "Original chapter text")
+
     def test_corrupt_archive_is_rejected_before_live_data_changes(self):
         backup = backup_module.create_library_backup()
         with zipfile.ZipFile(backup["path"], "a") as archive:
@@ -89,9 +90,10 @@ class LibraryBackupTests(unittest.TestCase):
         self.assertEqual((self.novels / "one" / "metadata.json").read_text(encoding="utf-8"), before)
 
     def test_archive_path_traversal_is_rejected(self):
+        self.backups.mkdir(parents=True, exist_ok=True)
         path = self.backups / "backup_unsafe.zip"
         with zipfile.ZipFile(path, "w") as archive:
-            archive.writestr("manifest.json", json.dumps({"format_version": 1, "files": [
+            archive.writestr("manifest.json", json.dumps({"format_version": 1, "backup_type": "records", "files": [
                 {"path": "../outside.txt", "size": 1, "sha256": "0" * 64}
             ]}))
             archive.writestr("../outside.txt", "x")
