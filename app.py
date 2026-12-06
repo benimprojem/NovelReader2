@@ -1109,6 +1109,28 @@ class NovelReaderApp(tk.Tk):
             self.download_tree.focus(selected_download)
         self.status_var.set(f"Kütüphane: {len(novels)} roman")
 
+    def _refresh_novel_row(self, folder):
+        """Refresh one visible row from the compact index after lazy chapter migration."""
+        novel = next((item for item in self.library.list_novels()
+                      if item.get("folder") == folder), None)
+        if not novel:
+            return
+        total = novel.get("site_chapter_count", 0)
+        downloaded = novel.get("downloaded_chapter_count", 0)
+        translated = novel.get("translated_chapter_count", 0)
+        status_labels = {"completed": "Tamamlandı", "ongoing": "Devam ediyor",
+                         "hiatus": "Ara verdi", "dropped": "Bırakıldı",
+                         "unknown": "Bilinmiyor"}
+        status = status_labels.get(novel.get("publication_status", "unknown"), "Bilinmiyor")
+        site = novel.get("site_name") or novel.get("site_id", "")
+        if self.novel_tree.exists(folder):
+            self.novel_tree.item(folder, values=(total, downloaded, translated,
+                novel.get("author", ""), status, site))
+        if self.download_tree.exists(folder):
+            self.download_tree.item(folder, values=(site, total, downloaded, status))
+        self._novel_search_index[folder] = " ".join(str(novel.get(key) or "") for key in
+            ("title", "author", "site_name", "site_id", "folder")).casefold()
+
     def find_novel(self):
         """Find and select the next novel matching title, author, site or folder."""
         query = self.novel_search_var.get().strip().casefold()
@@ -1147,6 +1169,7 @@ class NovelReaderApp(tk.Tk):
         metadata = self.library.get_metadata(folder)
         self.active_site = next((s for s in self.sites if s["id"] == metadata.get("site_id")), None)
         self.active_chapters = self.library.get_chapters(folder)
+        self._refresh_novel_row(folder)
         self._populate_chapters()
         self._restore_current_chapter_selection()
         self._update_novel_preview(metadata, folder)
@@ -1162,6 +1185,7 @@ class NovelReaderApp(tk.Tk):
         metadata = self.library.get_metadata(folder)
         self.active_site = next((s for s in self.sites if s["id"] == metadata.get("site_id")), None)
         self.active_chapters = self.library.get_chapters(folder)
+        self._refresh_novel_row(folder)
         self._populate_chapters()
         self._restore_current_chapter_selection()
         self._update_novel_preview(metadata, folder)
@@ -1349,6 +1373,7 @@ class NovelReaderApp(tk.Tk):
         # Always reload from disk so the chapter list cannot remain stale after
         # a download/refresh or when switching between novels.
         self.active_chapters = self.library.get_chapters(folder)
+        self._refresh_novel_row(folder)
         self._populate_chapters()
         self.tabs.select(self.chapter_tab)
 
@@ -1361,6 +1386,7 @@ class NovelReaderApp(tk.Tk):
         self.active_folder = folder
         self._select_novel()
         self.active_chapters = self.library.get_chapters(folder)
+        self._refresh_novel_row(folder)
         self._populate_chapters()
         if not self.active_chapters:
             messagebox.showinfo("Bölüm bulunamadı", "Bu roman için bölüm kaydı bulunamadı. Roman bilgilerini yenilemeyi deneyin.")
