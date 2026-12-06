@@ -664,7 +664,7 @@ class NovelReaderApp(tk.Tk):
             chapter = next((c for c in self.active_chapters if self._chapter_identity(c) == self.current_reading_key), None)
             if chapter:
                 self.library.save_reading_progress(self.current_reading_folder, chapter, scroll_fraction=fraction)
-        except (OSError, tk.TclError, TypeError, ValueError) as exc:
+        except (OSError, tk.TclError, TypeError, ValueError, AttributeError) as exc:
             self._write_log(f"[UYARI] Okuma konumu kaydedilemedi: {exc}")
 
     def _sync_reader_window(self):
