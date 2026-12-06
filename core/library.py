@@ -367,13 +367,24 @@ class Library:
             _write_json(INDEX_FILE, index)
         return chapters
 
-    def save_reading_progress(self, folder_name, chapter):
-        """Persist the last chapter opened so double-click can resume reading."""
+    def save_reading_progress(self, folder_name, chapter, scroll_fraction=None):
+        """Persist chapter identity and the reader's vertical position atomically."""
         with _LIBRARY_LOCK:
             metadata = self.get_metadata(folder_name)
+            same_chapter = (
+                metadata.get("last_read_chapter_id") == chapter.get("chapter_id")
+                or metadata.get("last_read_source_url") == chapter.get("source_url")
+            )
             metadata["last_read_chapter_id"] = chapter.get("chapter_id")
             metadata["last_read_source_url"] = chapter.get("source_url")
             metadata["last_read_title"] = chapter.get("resolved_title") or chapter.get("title")
+            if scroll_fraction is not None:
+                try:
+                    metadata["last_read_scroll"] = max(0.0, min(1.0, float(scroll_fraction)))
+                except (TypeError, ValueError):
+                    pass
+            elif not same_chapter:
+                metadata["last_read_scroll"] = 0.0
             metadata["last_read_at"] = datetime.now(timezone.utc).isoformat()
             _write_json(NOVELS_DIR / folder_name / "metadata.json", metadata)
 
