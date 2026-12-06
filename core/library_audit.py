@@ -150,9 +150,11 @@ def audit_library():
             saved = metadata.get(key)
             if saved is not None and saved != actual:
                 issues.append({"code": "COUNT_MISMATCH_METADATA", "folder": folder.name,
+                              "field": key, "saved": saved, "actual": actual,
                               "detail": f"{key}: saved={saved}, actual={actual}"})
             if indexed_record and indexed_record.get(key) is not None and indexed_record.get(key) != actual:
                 issues.append({"code": "COUNT_MISMATCH_INDEX", "folder": folder.name,
+                              "field": key, "saved": indexed_record.get(key), "actual": actual,
                               "detail": f"{key}: index={indexed_record.get(key)}, actual={actual}"})
 
         for subdir, referenced, code in (("chapters", referenced_originals, "ORPHAN_ORIGINAL_FILE"),
