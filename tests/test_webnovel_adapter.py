@@ -36,9 +36,20 @@ class FakeScraper:
             "endpoints": {"chapter_content": "https://www.webnovel.com/go/pcm/chapter/getContent"},
         }
         self.session = FakeSession(payload)
+        self.html = "<html><head><title>Example Novel</title></head><body><h1>Example Novel</h1></body></html>"
 
     def fetch(self, _url):
-        return "<html><head><title>Example Novel</title></head><body><h1>Example Novel</h1></body></html>"
+        return self.html
+
+    @staticmethod
+    def _clean_reader_content(node):
+        return "\\n\\n".join(node.stripped_strings)
+
+    @staticmethod
+    def _find_next_chapter_url(soup, page_url, base_url, _discovery):
+        from urllib.parse import urljoin
+        link = soup.select_one("a[rel='next']")
+        return urljoin(page_url, link.get("href")) if link else ""
 
     def _first_value(self, _soup, key, _url):
         return "Example Novel" if key == "title" else ""
@@ -87,6 +98,32 @@ class WebNovelAdapterTests(unittest.TestCase):
     def test_fetch_next_chapter_url_uses_api_next_chapter_id(self):
         url = "https://www.webnovel.com/tr/book/example_33997830900387205/chapter-1_91352590196994454"
         result = self.adapter.fetch_next_chapter_url(url, "https://www.webnovel.com/tr/book/example_33997830900387205")
+        self.assertTrue(result.endswith("_91352590196994455"))
+
+
+    def test_fetch_chapter_falls_back_to_html_when_api_fails(self):
+        self.scraper.session.payload = {"code": -1, "msg": "temporarily unavailable"}
+        self.scraper.html = (
+            "<html><body><h1 class='cha-tit'>HTML bölüm</h1>"
+            "<div class='cha-words'><p>" + ("HTML hikâye metni " * 8) + "</p></div>"
+            "<a rel='next' href='chapter-2_91352590196994455'>Next</a></body></html>"
+        )
+        result = self.adapter.fetch_chapter(
+            "https://www.webnovel.com/tr/book/example_33997830900387205/chapter-1_91352590196994454",
+            "https://www.webnovel.com/tr/book/example_33997830900387205",
+        )
+        self.assertIn("HTML hikâye metni", result["content"])
+        self.assertTrue(result["next_url"].endswith("_91352590196994455"))
+
+    def test_next_chapter_falls_back_to_html_when_api_fails(self):
+        self.scraper.session.payload = {"code": -1, "msg": "temporarily unavailable"}
+        self.scraper.html = (
+            "<html><body><a rel='next' href='chapter-2_91352590196994455'>Next</a></body></html>"
+        )
+        result = self.adapter.fetch_next_chapter_url(
+            "https://www.webnovel.com/tr/book/example_33997830900387205/chapter-1_91352590196994454",
+            "https://www.webnovel.com/tr/book/example_33997830900387205",
+        )
         self.assertTrue(result.endswith("_91352590196994455"))
 
     def test_fetch_novel_keeps_entered_chapter_as_start(self):
