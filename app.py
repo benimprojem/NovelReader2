@@ -648,7 +648,13 @@ class NovelReaderApp(tk.Tk):
         self._reader_scroll_save_job = self.after(500, self._save_reading_progress_position)
 
     def _save_reading_progress_position(self):
+        pending_job = self._reader_scroll_save_job
         self._reader_scroll_save_job = None
+        if pending_job is not None:
+            try:
+                self.after_cancel(pending_job)
+            except tk.TclError:
+                pass
         if not self.current_reading_folder or self.current_reading_key is None:
             return
         try:
@@ -677,6 +683,7 @@ class NovelReaderApp(tk.Tk):
             pass
 
     def _close_reader_window(self):
+        self._save_reading_progress_position()
         window = self.reader_window
         self.reader_window = None
         self.reader_window_text = None
@@ -1191,6 +1198,8 @@ class NovelReaderApp(tk.Tk):
         self.read_chapter(chapter, remember=True)
 
     def read_chapter(self, chapter, remember=True, force_translation=False, force_original=False, select_main_reader=True):
+        if self.current_reading_key is not None and self.current_reading_folder == self.active_folder:
+            self._save_reading_progress_position()
         title = self._chapter_display_name(chapter)
         translated = bool(chapter.get("translated") and chapter.get("translated_file"))
         if force_translation and not translated:
