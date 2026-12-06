@@ -394,6 +394,16 @@ class NovelReaderApp(tk.Tk):
         body.add(list_frame, weight=3)
         body.add(preview_frame, weight=2)
 
+        search_bar = ttk.Frame(list_frame)
+        search_bar.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 5))
+        ttk.Label(search_bar, text="Roman ara:").pack(side="left")
+        self.novel_search_var = tk.StringVar()
+        search_entry = ttk.Entry(search_bar, textvariable=self.novel_search_var, width=28)
+        search_entry.pack(side="left", padx=5)
+        search_entry.bind("<Return>", lambda _event: self.find_novel())
+        ttk.Button(search_bar, text="Sonraki eşleşme", command=self.find_novel).pack(side="left")
+        ttk.Button(search_bar, text="Temizle", command=lambda: self.novel_search_var.set("")).pack(side="left", padx=4)
+
         self.novel_tree = ttk.Treeview(list_frame, columns=("total", "downloaded", "translated", "author", "status", "site"), show="tree headings")
         self.novel_tree.heading("#0", text="Roman")
         self.novel_tree.heading("total", text="Sitedeki bölüm")
@@ -410,13 +420,13 @@ class NovelReaderApp(tk.Tk):
         self.novel_tree.column("author", width=130, minwidth=90, stretch=False)
         self.novel_tree.column("status", width=110, minwidth=90, anchor="center", stretch=False)
         self.novel_tree.column("site", width=105, minwidth=80, stretch=False)
-        self.novel_tree.grid(row=0, column=0, sticky="nsew")
+        self.novel_tree.grid(row=1, column=0, sticky="nsew")
         novel_y = ttk.Scrollbar(list_frame, orient="vertical", command=self.novel_tree.yview)
         novel_x = ttk.Scrollbar(list_frame, orient="horizontal", command=self.novel_tree.xview)
         self.novel_tree.configure(yscrollcommand=novel_y.set, xscrollcommand=novel_x.set)
-        novel_y.grid(row=0, column=1, sticky="ns")
-        novel_x.grid(row=1, column=0, sticky="ew")
-        list_frame.rowconfigure(0, weight=1)
+        novel_y.grid(row=1, column=1, sticky="ns")
+        novel_x.grid(row=2, column=0, sticky="ew")
+        list_frame.rowconfigure(1, weight=1)
         list_frame.columnconfigure(0, weight=1)
 
         total_row = ttk.Frame(preview_frame)
@@ -1068,17 +1078,15 @@ class NovelReaderApp(tk.Tk):
     def refresh_novels(self):
         selected_novel = self.novel_tree.selection()[0] if self.novel_tree.selection() else self.active_folder
         selected_download = self.download_tree.selection()[0] if self.download_tree.selection() else self.active_folder
-        # Normalize legacy chapter records before showing summary counts. This repairs
-        # stale doubled counts as soon as the library is refreshed, not only after
-        # the user opens an individual novel's Chapters tab.
-        for entry in self.library.list_novels():
-            folder_name = entry.get("folder")
-            if folder_name:
-                try:
-                    self.library.get_chapters(folder_name)
-                except Exception as exc:
-                    self._write_log(f"[UYARI] {entry.get('title', folder_name)} kayıtları yenilenemedi: {exc}")
+        # Read the compact index only. Loading every novel's chapters.json here caused
+        # O(total chapters) disk I/O and rewrote metadata/index files on each refresh.
+        # Legacy records are normalized lazily when the user opens that novel.
         novels = self.library.list_novels()
+        self._novel_search_index = {
+            str(item.get("folder") or ""): " ".join(str(item.get(key) or "") for key in
+                ("title", "author", "site_name", "site_id", "folder")).casefold()
+            for item in novels
+        }
         for tree in (self.novel_tree, self.download_tree):
             for item in tree.get_children():
                 tree.delete(item)
@@ -1100,6 +1108,26 @@ class NovelReaderApp(tk.Tk):
             self.download_tree.selection_set(selected_download)
             self.download_tree.focus(selected_download)
         self.status_var.set(f"Kütüphane: {len(novels)} roman")
+
+    def find_novel(self):
+        """Find and select the next novel matching title, author, site or folder."""
+        query = self.novel_search_var.get().strip().casefold()
+        if not query:
+            return
+        items = list(self.novel_tree.get_children())
+        if not items:
+            return
+        current = self.novel_tree.selection()
+        start = items.index(current[0]) + 1 if current and current[0] in items else 0
+        ordered = items[start:] + items[:start]
+        match = next((folder for folder in ordered
+                      if query in self._novel_search_index.get(folder, "")), None)
+        if match is None:
+            messagebox.showinfo("Roman bulunamadı", f"'{self.novel_search_var.get()}' için eşleşme bulunamadı.")
+            return
+        self.novel_tree.selection_set(match)
+        self.novel_tree.focus(match)
+        self.novel_tree.see(match)
 
     def _selected_folder(self):
         if self.tabs.select() == str(self.download_tab):
