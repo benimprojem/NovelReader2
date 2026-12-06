@@ -138,18 +138,37 @@ class NovelReaderApp(tk.Tk):
         self.chapter_tab = ttk.Frame(self.tabs, padding=8)
         self.reader_tab = ttk.Frame(self.tabs, padding=8)
         self.filter_tab = ttk.Frame(self.tabs, padding=8)
-        self.appearance_tab = ttk.Frame(self.tabs, padding=8)
+        self.appearance_tab = ttk.Frame(self.tabs, padding=0)
         self.tabs.add(self.download_tab, text="Downloads")
         self.tabs.add(self.novel_tab, text="Novel List")
         self.tabs.add(self.chapter_tab, text="Chapters")
         self.tabs.add(self.reader_tab, text="Reader")
         self.tabs.add(self.filter_tab, text="Words Filter")
-        self.tabs.add(self.appearance_tab, text="Görünüm")
+        self.tabs.add(self.appearance_tab, text="Ayarlar")
         self._build_download_tab()
         self._build_novel_tab()
         self._build_chapter_tab()
         self._build_reader_tab()
         self._build_filter_tab()
+
+        # Keep the settings page vertically scrollable as its sections grow.
+        settings_shell = ttk.Frame(self.appearance_tab)
+        settings_shell.pack(fill="both", expand=True)
+        self.settings_canvas = tk.Canvas(settings_shell, highlightthickness=0, borderwidth=0)
+        settings_scrollbar = ttk.Scrollbar(settings_shell, orient="vertical", command=self.settings_canvas.yview)
+        self.settings_canvas.configure(yscrollcommand=settings_scrollbar.set)
+        settings_scrollbar.pack(side="right", fill="y")
+        self.settings_canvas.pack(side="left", fill="both", expand=True)
+        self.settings_content = ttk.Frame(self.settings_canvas, padding=8)
+        self._settings_canvas_window = self.settings_canvas.create_window(
+            (0, 0), window=self.settings_content, anchor="nw")
+        self.settings_content.bind(
+            "<Configure>",
+            lambda _event: self.settings_canvas.configure(scrollregion=self.settings_canvas.bbox("all")))
+        self.settings_canvas.bind(
+            "<Configure>",
+            lambda event: self.settings_canvas.itemconfigure(self._settings_canvas_window, width=event.width))
+        self._build_backup_section()
         self._build_appearance_tab()
         self._apply_theme()
 
@@ -193,9 +212,10 @@ class NovelReaderApp(tk.Tk):
         return value.upper()
 
     def _build_appearance_tab(self):
-        intro = ttk.Label(self.appearance_tab, text="Arayüz renklerini ve okuma metnini kişiselleştirin. Değişiklikleri uygulayabilir, önizleyebilir ve sonraki açılışlar için kaydedebilirsiniz.", wraplength=900, justify="left")
+        parent = self.settings_content
+        intro = ttk.Label(parent, text="Arayüz renklerini ve okuma metnini kişiselleştirin. Değişiklikleri uygulayabilir, önizleyebilir ve sonraki açılışlar için kaydedebilirsiniz.", wraplength=900, justify="left")
         intro.pack(anchor="w", fill="x", pady=(0, 12))
-        colors_frame = ttk.LabelFrame(self.appearance_tab, text="Renk ayarları", padding=10)
+        colors_frame = ttk.LabelFrame(parent, text="Renk ayarları", padding=10)
         colors_frame.pack(fill="x", pady=(0, 10))
         self.appearance_color_vars = {}
         color_fields = [("background", "Ana arka plan"), ("panel", "Paneller / metin alanları"), ("button", "Düğmeler"), ("text", "Yazı rengi"), ("accent", "Seçili alanlar / vurgu")]
@@ -210,7 +230,7 @@ class NovelReaderApp(tk.Tk):
             ttk.Button(colors_frame, text="Renk seç…", command=lambda k=key: self._choose_appearance_color(k)).grid(row=row, column=2, padx=8, pady=4)
         colors_frame.columnconfigure(3, weight=1)
 
-        text_frame = ttk.LabelFrame(self.appearance_tab, text="Okuma metni", padding=10)
+        text_frame = ttk.LabelFrame(parent, text="Okuma metni", padding=10)
         text_frame.pack(fill="x", pady=(0, 10))
         ttk.Label(text_frame, text="Yazı tipi:").grid(row=0, column=0, sticky="w", padx=(0, 8), pady=4)
         self.appearance_font_var = tk.StringVar(value=str(self.appearance.get("font_family", "Segoe UI")))
@@ -230,13 +250,13 @@ class NovelReaderApp(tk.Tk):
         spacing_spin.bind("<Return>", lambda _e: self._apply_appearance_from_controls())
         spacing_spin.bind("<FocusOut>", lambda _e: self._apply_appearance_from_controls())
 
-        preview_frame = ttk.LabelFrame(self.appearance_tab, text="Canlı önizleme", padding=8)
+        preview_frame = ttk.LabelFrame(parent, text="Canlı önizleme", padding=8)
         preview_frame.pack(fill="both", expand=True, pady=(0, 10))
         self.appearance_preview = tk.Text(preview_frame, height=5, wrap="word", padx=10, pady=8, state="normal")
         self.appearance_preview.insert("1.0", "NovelReader2 — Okuma görünümü\nBu örnek metin, seçtiğiniz renk ve yazı ayarlarını gösterir. Değişiklikleri uyguladıkça önizleme güncellenir.")
         self.appearance_preview.configure(state="disabled")
         self.appearance_preview.pack(fill="both", expand=True)
-        actions = ttk.Frame(self.appearance_tab)
+        actions = ttk.Frame(parent)
         actions.pack(fill="x")
         self.theme_btn = ttk.Button(actions, text="Tema: Windows", command=self._toggle_theme)
         self.theme_btn.pack(side="left", padx=(0, 8))
@@ -366,8 +386,6 @@ class NovelReaderApp(tk.Tk):
         ttk.Button(bar, text="Seçili romanı sil…", command=self.delete_selected_novel).pack(side="left", padx=6)
         self.library_audit_btn = ttk.Button(bar, text="Kütüphaneyi denetle", command=self.start_library_audit)
         self.library_audit_btn.pack(side="left", padx=6)
-        self.library_backup_btn = ttk.Button(bar, text="Yedekle / Geri yükle…", command=self.show_library_backup_manager)
-        self.library_backup_btn.pack(side="left", padx=6)
 
         translate_bar = ttk.Frame(self.novel_tab)
         translate_bar.pack(fill="x", pady=(0, 8))
@@ -454,15 +472,21 @@ class NovelReaderApp(tk.Tk):
         self.novel_tree.bind("<<TreeviewSelect>>", lambda _e: self._select_novel())
         self.novel_tree.bind("<Double-1>", self.open_novel_for_reading)
 
-    def show_library_backup_manager(self):
-        """Open a dated backup list with explicit create and restore actions."""
-        window = tk.Toplevel(self)
-        window.title("Kütüphane yedekleri")
-        window.geometry("760x420")
-        self._backup_window = window
-        ttk.Label(window, text="Kayıt yedekleri küçüktür ve sık alınabilir. Roman içerikleri ayrı yedeklenir. Geri yükleme öncesinde aynı türden güvenlik yedeği alınır.").pack(anchor="w", padx=10, pady=(10, 6))
+    def _build_backup_section(self):
+        """Place backup and restore controls at the top of the scrollable settings page."""
+        section = ttk.LabelFrame(self.settings_content, text="Kütüphane yedekleme ve geri yükleme", padding=10)
+        section.pack(fill="x", pady=(0, 12))
+        ttk.Label(
+            section,
+            text=("Kayıt yedekleri küçüktür ve sık alınabilir. Roman içerikleri ayrı yedeklenir. "
+                  "Geri yükleme öncesinde aynı türden güvenlik yedeği alınır."),
+            wraplength=900, justify="left",
+        ).pack(anchor="w", fill="x", pady=(0, 8))
+
+        table_frame = ttk.Frame(section)
+        table_frame.pack(fill="both", expand=True)
         columns = ("type", "created", "size", "state")
-        tree = ttk.Treeview(window, columns=columns, show="tree headings", selectmode="browse")
+        tree = ttk.Treeview(table_frame, columns=columns, show="tree headings", selectmode="browse", height=6)
         tree.heading("#0", text="Yedek dosyası")
         tree.heading("type", text="Tür")
         tree.heading("created", text="Oluşturulma tarihi")
@@ -473,15 +497,27 @@ class NovelReaderApp(tk.Tk):
         tree.column("created", width=210)
         tree.column("size", width=90, anchor="e")
         tree.column("state", width=150)
-        tree.pack(fill="both", expand=True, padx=10, pady=6)
+        backup_scroll = ttk.Scrollbar(table_frame, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=backup_scroll.set)
+        tree.pack(side="left", fill="both", expand=True)
+        backup_scroll.pack(side="right", fill="y")
         self._backup_tree = tree
         self._backup_items = {}
-        buttons = ttk.Frame(window)
-        buttons.pack(fill="x", padx=10, pady=(0, 10))
+        self._backup_window = self.appearance_tab
+
+        buttons = ttk.Frame(section)
+        buttons.pack(fill="x", pady=(8, 0))
         ttk.Button(buttons, text="Listeyi yenile", command=self.refresh_backup_list).pack(side="left")
-        ttk.Button(buttons, text="Kayıtları yedekle", command=lambda: self.start_library_backup("records")).pack(side="left", padx=6)
-        ttk.Button(buttons, text="Roman içeriklerini yedekle", command=lambda: self.start_library_backup("content")).pack(side="left", padx=6)
-        self.library_restore_btn = ttk.Button(buttons, text="Seçili yedeği geri yükle", command=self.restore_selected_library_backup)
+        self.library_backup_btn = ttk.Button(
+            buttons, text="Kayıtları yedekle",
+            command=lambda: self.start_library_backup("records"))
+        self.library_backup_btn.pack(side="left", padx=6)
+        ttk.Button(
+            buttons, text="Roman içeriklerini yedekle",
+            command=lambda: self.start_library_backup("content")).pack(side="left", padx=6)
+        self.library_restore_btn = ttk.Button(
+            buttons, text="Seçili yedeği geri yükle",
+            command=self.restore_selected_library_backup)
         self.library_restore_btn.pack(side="left", padx=6)
         self.refresh_backup_list()
 
