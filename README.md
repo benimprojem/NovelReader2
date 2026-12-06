@@ -151,7 +151,23 @@ Her site için ayrı bir ifade listesi tutulur. Bir satıra bir kelime veya ifad
 
 ### 6. Ayarlar
 
-Uygulamanın renk ve okuma metni ayarlarının düzenlendiği sekmedir.
+Bu sekme hem uygulamanın görünümünü kişiselleştirmek hem de kütüphane yedeklerini yönetmek için kullanılır. Sayfa dikey olarak kaydırılabilir. **Kütüphane yedekleme ve geri yükleme** bölümü sekmenin en üstündedir; görünüm seçenekleri aşağıda yer alır.
+
+#### Kütüphane yedekleme ve geri yükleme
+
+Yedekleme alanındaki tablo, daha önce oluşturulmuş yedekleri dosya adı, tür, oluşturulma tarihi, boyut ve durum bilgileriyle listeler.
+
+1. **Listeyi yenile** düğmesine basarak yedek listesini güncelleyin.
+2. **Kayıtları yedekle** düğmesiyle kütüphane kayıtlarını yedekleyin. Bu arşiv `library.json`, `metadata.json` ve `chapters.json` dosyalarını içerir; roman metinlerini içermez.
+3. **Roman içeriklerini yedekle** düğmesiyle bölüm metinlerini, roman bilgi sayfası metinlerini ve çeviri dosyalarını yedekleyin. Bu arşiv kütüphane kayıt dosyalarını içermez ve büyük olabilir.
+4. Geri yüklemek için tablodan istediğiniz yedeği seçin ve **Seçili yedeği geri yükle** düğmesine basın. Açılan onay penceresinde doğru dosyayı seçtiğinizi kontrol edin.
+5. Geri yükleme başlamadan önce mevcut verilerin aynı kapsamı için otomatik bir güvenlik yedeği oluşturulur. Kayıt yedeği yalnızca kayıtları, roman içerik yedeği yalnızca roman dosyalarını geri yükler; diğer kapsam korunur.
+
+Yedekler `data/backups/` klasöründe tarih-saat bilgisi içeren ayrı ZIP dosyaları olarak saklanır. Aynı türden yedekler birbirinin üzerine yazılmaz. Listede bozuk olduğu görünen bir yedek geri yüklenemez. Geri yükleme sırasında arşiv dosyalarının bütünlüğü de kontrol edilir.
+
+**Önemli:** İndirme veya çeviri işlemi çalışırken yedekleme ya da geri yükleme başlatılamaz. Önce işlemi tamamlayın veya durdurun. Yedekler görünüm ve pencere ayarlarını içermez; bunları geri yüklemek için kullanılamaz. Önemli ZIP dosyalarını uygulama klasörünün dışında başka bir diskte de saklamanız önerilir.
+
+#### Görünüm ve okuma ayarları
 
 - Ana arka plan rengi
 - Panel ve metin alanı rengi
@@ -164,7 +180,7 @@ Uygulamanın renk ve okuma metni ayarlarının düzenlendiği sekmedir.
 
 Renkler HEX biçiminde girilebilir; örneğin `#242629`. Renk seçici de kullanılabilir. Ön izleme alanı değişikliklerin görünümünü kontrol etmeyi sağlar.
 
-**Uygula ve kaydet** ayarları kalıcılaştırır. **Varsayılanlara dön** geçerli tema için varsayılan renkleri yükler.
+**Uygula ve kaydet** görünüm ayarlarını kalıcılaştırır. **Varsayılanlara dön** geçerli tema için varsayılan renkleri yükler. Yedekleme işlemleri görünüm ayarlarını değiştirmez.
 
 ---
 
@@ -510,6 +526,7 @@ Mevcut yapılandırmalarda şu siteler bulunur:
 |---|---|
 | FreeWebNovel | `sites/freewebnovel.json` |
 | NovelBuddy | `sites/novelbuddy.json` |
+| WebNovel | `sites/webnovel.json` |
 
 Destek, ilgili sitenin mevcut HTML yapısına ve yapılandırma seçicilerine bağlıdır. Siteler tasarımlarını veya erişim politikalarını değiştirdiğinde indirme sistemi etkilenebilir.
 
