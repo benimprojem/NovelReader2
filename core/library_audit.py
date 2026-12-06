@@ -120,6 +120,9 @@ def audit_library():
                     if chapter.get("translated") and not exists:
                         issues.append({"code": "TRANSLATION_FILE_MISSING", "folder": folder.name,
                                       "chapter": label, "path": str(path), "detail": "translation flagged but file missing"})
+                    elif exists and not chapter.get("translated"):
+                        issues.append({"code": "TRANSLATION_FILE_WITHOUT_FLAG", "folder": folder.name,
+                                      "chapter": label, "path": str(path), "detail": "translation file exists but record is not marked translated"})
                     elif exists and path.stat().st_size == 0:
                         issues.append({"code": "TRANSLATION_FILE_EMPTY", "folder": folder.name,
                                       "chapter": label, "path": str(path), "detail": "translation file is empty"})
