@@ -178,7 +178,7 @@ def repair_selected_count_mismatches(selected_issues):
             }
             HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
             with HISTORY_FILE.open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(entry, ensure_ascii=False) + "\\n")
+                stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
         except Exception:
             for path, raw in originals.items():
                 _atomic_restore(path, raw)
