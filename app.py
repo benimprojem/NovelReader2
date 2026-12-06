@@ -606,6 +606,8 @@ class NovelReaderApp(tk.Tk):
             detail = issue.get("detail", "")
             if issue.get("field") in ("downloaded_chapter_count", "translated_chapter_count"):
                 detail = f"{issue['field']}: kayıt={issue.get('saved')}, hesaplanan={issue.get('actual')}"
+            elif issue.get("code") == "FILE_WITHOUT_DOWNLOADED_FLAG":
+                detail = "Dosya mevcut ve dolu; indirilmiş işareti kapalı"
             tree.insert("", "end", iid=iid, text=issue["code"],
                         values=(issue.get("folder", ""), detail, issue.get("path", "")))
             self._audit_issue_items[iid] = issue
@@ -624,16 +626,19 @@ class NovelReaderApp(tk.Tk):
         selected = [self._audit_issue_items[iid] for iid in selection
                     if iid in self._audit_issue_items
                     and self._audit_issue_items[iid].get("code") in
-                    ("COUNT_MISMATCH_METADATA", "COUNT_MISMATCH_INDEX")]
+                    ("COUNT_MISMATCH_METADATA", "COUNT_MISMATCH_INDEX", "FILE_WITHOUT_DOWNLOADED_FLAG")]
         if not selected:
             messagebox.showinfo("Onarılabilir sorun seçilmedi",
-                "Yalnızca metadata veya index içindeki indirilen/çevrilen sayaç uyuşmazlıklarını seçin.")
+                "Sayaç uyuşmazlıklarını veya dosyası mevcut olduğu hâlde indirilmiş işareti kapalı olan bölümleri seçin.")
             return
-        lines = [f"{item['folder']} — {item['field']}: {item.get('saved')} → {item.get('actual')}"
-                 for item in selected]
+        lines = [
+            (f"{item['folder']} — {item['field']}: {item.get('saved')} → {item.get('actual')}"
+             if item.get("field") else
+             f"{item['folder']} — {item.get('chapter')}: dosya mevcut, indirildi işareti açılacak")
+            for item in selected]
         if not messagebox.askyesno("Sayaç onarımını onayla",
-                "Yalnızca seçtiğiniz sayaç alanları değiştirilecek.\\n"
-                "İşlemden önce küçük bir kayıt güvenlik yedeği alınacak.\\n\\n"
+                "Yalnızca seçtiğiniz sayaç alanları ve doğrulanmış indirme işaretleri değiştirilecek.\\n"
+                "Sayaçlar eşitlenecek; işlemden önce küçük bir kayıt güvenlik yedeği alınacak.\\n\\n"
                 + "\\n".join(lines) + "\\n\\nDevam edilsin mi?"):
             return
         if getattr(self, "_library_repair_running", False):
