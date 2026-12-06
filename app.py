@@ -15,7 +15,8 @@ from PIL import Image, ImageTk
 from core.site_registry import load_sites, identify_site
 from core.scraper import SiteScraper
 from core.library import DATA_DIR, Library
-from core.library_view import (LIBRARY_PAGE_SIZE, build_novel_search_index,\n                               find_next_novel_match, page_bounds)
+from core.library_view import (LIBRARY_PAGE_SIZE, build_novel_search_index,
+                               find_next_novel_match, page_bounds)
 from core.library_audit import audit_library
 from core.library_repair import repair_selected_count_mismatches
 from core.library_backup import create_library_backup, list_library_backups, restore_library_backup
