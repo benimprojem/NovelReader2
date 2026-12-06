@@ -38,7 +38,7 @@ class LibraryBackupTests(unittest.TestCase):
     def test_timestamped_backup_and_selected_restore_with_safety_copy(self):
         first = backup_module.create_library_backup()
         self.assertIn("backup_", first["name"])
-        self.assertRegex(first["name"], r"backup_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}.*\.zip")
+        self.assertRegex(first["name"], r"backup_records_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}.*\.zip")
 
         (self.novels / "one" / "metadata.json").write_text('{"title":"Changed"}', encoding="utf-8")
         second = backup_module.create_library_backup()
