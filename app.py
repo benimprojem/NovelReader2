@@ -15,6 +15,7 @@ from PIL import Image, ImageTk
 from core.site_registry import load_sites, identify_site
 from core.scraper import SiteScraper
 from core.library import DATA_DIR, Library
+from core.library_audit import audit_library
 from core.downloader import download_chapters
 from core.translator import translate_chapters
 
@@ -361,6 +362,8 @@ class NovelReaderApp(tk.Tk):
         ttk.Button(bar, text="Bölümleri Aç", command=self.show_selected_chapters).pack(side="left", padx=6)
         ttk.Button(bar, text="Son Okunanı Aç", command=self.open_novel_for_reading).pack(side="left", padx=6)
         ttk.Button(bar, text="Seçili romanı sil…", command=self.delete_selected_novel).pack(side="left", padx=6)
+        self.library_audit_btn = ttk.Button(bar, text="Kütüphaneyi denetle", command=self.start_library_audit)
+        self.library_audit_btn.pack(side="left", padx=6)
 
         translate_bar = ttk.Frame(self.novel_tab)
         translate_bar.pack(fill="x", pady=(0, 8))
@@ -436,6 +439,55 @@ class NovelReaderApp(tk.Tk):
         self.preview_text.pack(side="left", fill="both", expand=True)
         self.novel_tree.bind("<<TreeviewSelect>>", lambda _e: self._select_novel())
         self.novel_tree.bind("<Double-1>", self.open_novel_for_reading)
+
+    def start_library_audit(self):
+        """Run the non-mutating library audit off the Tk main thread."""
+        if getattr(self, "_library_audit_running", False):
+            return
+        self._library_audit_running = True
+        self.library_audit_btn.configure(state="disabled")
+        self.status_var.set("Kütüphane denetleniyor…")
+
+        def worker():
+            try:
+                report = audit_library()
+                self.events.put(("library_audit_done", report))
+            except Exception as exc:
+                self.events.put(("error", f"Kütüphane denetimi başarısız: {exc}"))
+            finally:
+                self._library_audit_running = False
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_library_audit_report(self, report):
+        window = tk.Toplevel(self)
+        window.title("Kütüphane denetim raporu")
+        window.geometry("760x520")
+        summary = (
+            f"Denetlenen roman: {report['novels_checked']}    "
+            f"Bulunan sorun: {report['issue_count']}\n"
+            "Bu denetim yalnızca rapor üretir; dosya veya kayıt değiştirilmedi.\n\n"
+        )
+        output = tk.Text(window, wrap="word", padx=10, pady=10)
+        scrollbar = ttk.Scrollbar(window, orient="vertical", command=output.yview)
+        output.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        output.pack(side="left", fill="both", expand=True)
+        output.insert("end", summary)
+        if not report["issues"]:
+            output.insert("end", "Tutarsızlık bulunmadı.\n")
+        else:
+            for issue in report["issues"]:
+                output.insert("end", f"[{issue['code']}] ")
+                if issue.get("folder"):
+                    output.insert("end", f"Roman: {issue['folder']} — ")
+                if issue.get("chapter"):
+                    output.insert("end", f"Bölüm: {issue['chapter']} — ")
+                output.insert("end", f"{issue.get('detail', '')}\n")
+                if issue.get("path"):
+                    output.insert("end", f"  {issue['path']}\n")
+                output.insert("end", "\n")
+        output.configure(state="disabled")
 
     def _build_chapter_tab(self):
         bar = ttk.Frame(self.chapter_tab)
@@ -1543,7 +1595,12 @@ class NovelReaderApp(tk.Tk):
         try:
             while True:
                 event, payload = self.events.get_nowait()
-                if event == "error":
+                if event == "library_audit_done":
+                    self.library_audit_btn.configure(state="normal")
+                    report = payload
+                    self.status_var.set(f"Kütüphane denetimi tamamlandı: {report['issue_count']} sorun")
+                    self._show_library_audit_report(report)
+                elif event == "error":
                     self.add_btn.configure(state="normal")
                     self.status_var.set("İşlem başarısız")
                     self._write_log("[HATA] " + payload)
