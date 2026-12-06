@@ -43,6 +43,7 @@ class NovelReaderApp(tk.Tk):
         self.library_page = 0
         self._novel_entries = []
         self._last_search_folder = None
+        self._last_search_query = None
         self.active_site = None
         self.active_chapters = []
         self.current_reading_key = None
@@ -1115,6 +1116,12 @@ class NovelReaderApp(tk.Tk):
             if selected_index is not None:
                 self.library_page = selected_index // LIBRARY_PAGE_SIZE
         self._render_library_page()
+        if selected_novel and self.novel_tree.exists(selected_novel):
+            self.novel_tree.selection_set(selected_novel)
+            self.novel_tree.focus(selected_novel)
+        if selected_download and self.download_tree.exists(selected_download):
+            self.download_tree.selection_set(selected_download)
+            self.download_tree.focus(selected_download)
         self.status_var.set(f"Kütüphane: {len(self._novel_entries)} roman")
 
     def _render_library_page(self):
@@ -1185,6 +1192,10 @@ class NovelReaderApp(tk.Tk):
             self.download_tree.item(folder, values=(site, total, downloaded, status))
         self._novel_search_index[folder] = " ".join(str(novel.get(key) or "") for key in
             ("title", "author", "site_name", "site_id", "folder")).casefold()
+        for index, item in enumerate(self._novel_entries):
+            if item.get("folder") == folder:
+                self._novel_entries[index] = novel
+                break
 
     def find_novel(self):
         """Find the next match across the full library, not only the visible page."""
@@ -1196,7 +1207,12 @@ class NovelReaderApp(tk.Tk):
         if not folders:
             return
         current = self.novel_tree.selection()
-        current_folder = current[0] if current else self._last_search_folder
+        if current:
+            current_folder = current[0]
+        elif query == self._last_search_query:
+            current_folder = self._last_search_folder
+        else:
+            current_folder = None
         start = folders.index(current_folder) + 1 if current_folder in folders else 0
         ordered = folders[start:] + folders[:start]
         match = next((folder for folder in ordered
@@ -1211,6 +1227,7 @@ class NovelReaderApp(tk.Tk):
         self.novel_tree.focus(match)
         self.novel_tree.see(match)
         self._last_search_folder = match
+        self._last_search_query = query
 
     def _selected_folder(self):
         if self.tabs.select() == str(self.download_tab):
