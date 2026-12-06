@@ -25,6 +25,10 @@ class SiteScraper:
         self.config = site_config
         self.timeout = timeout
         self.session = requests.Session()
+        self._adapter = None
+        if site_config.get("adapter") == "webnovel":
+            from .adapters.webnovel import WebNovelAdapter
+            self._adapter = WebNovelAdapter(self)
         self.session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"})
 
     def fetch(self, url):
@@ -80,6 +84,8 @@ class SiteScraper:
         return f"{p.scheme}://{p.netloc}{path}".rstrip("/")
 
     def fetch_novel(self, url):
+        if self._adapter:
+            return self._adapter.fetch_novel(url)
         # The user may enter the first chapter URL directly. Derive the novel
         # homepage for metadata, but use the supplied chapter URL as the chain start.
         entered_url = canonical_url(url)
@@ -412,6 +418,8 @@ class SiteScraper:
         return ""
 
     def fetch_next_chapter_url(self, chapter_url, base_url):
+        if self._adapter:
+            return self._adapter.fetch_next_chapter_url(chapter_url, base_url)
         """Fetch a chapter page and resolve its next link using the site's rules."""
         html = self.fetch(chapter_url)
         soup = BeautifulSoup(html, "html.parser")
@@ -596,6 +604,8 @@ class SiteScraper:
         return text.strip()
 
     def fetch_chapter(self, chapter_url, base_url=None):
+        if self._adapter:
+            return self._adapter.fetch_chapter(chapter_url, base_url)
         html = self.fetch(chapter_url)
         soup = BeautifulSoup(html, "html.parser")
         base_url = base_url or self._novel_base(chapter_url)
