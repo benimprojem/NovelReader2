@@ -449,15 +449,17 @@ class NovelReaderApp(tk.Tk):
         window.title("Kütüphane yedekleri")
         window.geometry("760x420")
         self._backup_window = window
-        ttk.Label(window, text="Yedekler tarih ve saatle saklanır. Geri yükleme öncesinde mevcut kütüphane ayrıca yedeklenir.").pack(anchor="w", padx=10, pady=(10, 6))
-        columns = ("created", "size", "state")
+        ttk.Label(window, text="Kayıt yedekleri küçüktür ve sık alınabilir. Roman içerikleri ayrı yedeklenir. Geri yükleme öncesinde aynı türden güvenlik yedeği alınır.").pack(anchor="w", padx=10, pady=(10, 6))
+        columns = ("type", "created", "size", "state")
         tree = ttk.Treeview(window, columns=columns, show="tree headings", selectmode="browse")
         tree.heading("#0", text="Yedek dosyası")
+        tree.heading("type", text="Tür")
         tree.heading("created", text="Oluşturulma tarihi")
         tree.heading("size", text="Boyut")
         tree.heading("state", text="Durum")
         tree.column("#0", width=250)
-        tree.column("created", width=230)
+        tree.column("type", width=110)
+        tree.column("created", width=210)
         tree.column("size", width=90, anchor="e")
         tree.column("state", width=150)
         tree.pack(fill="both", expand=True, padx=10, pady=6)
@@ -466,7 +468,8 @@ class NovelReaderApp(tk.Tk):
         buttons = ttk.Frame(window)
         buttons.pack(fill="x", padx=10, pady=(0, 10))
         ttk.Button(buttons, text="Listeyi yenile", command=self.refresh_backup_list).pack(side="left")
-        ttk.Button(buttons, text="Yeni yedek oluştur", command=self.start_library_backup).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Kayıtları yedekle", command=lambda: self.start_library_backup("records")).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Roman içeriklerini yedekle", command=lambda: self.start_library_backup("content")).pack(side="left", padx=6)
         self.library_restore_btn = ttk.Button(buttons, text="Seçili yedeği geri yükle", command=self.restore_selected_library_backup)
         self.library_restore_btn.pack(side="left", padx=6)
         self.refresh_backup_list()
@@ -485,7 +488,8 @@ class NovelReaderApp(tk.Tk):
         for item in backups:
             status = "Manifest OK" if item["valid"] else "Bozuk: " + item["error"]
             size = f"{item['size'] / (1024 * 1024):.2f} MB"
-            iid = tree.insert("", "end", text=item["name"], values=(item["created_at"], size, status))
+            kind = "Kayıtlar" if item["backup_type"] == "records" else "Roman içerikleri"
+            iid = tree.insert("", "end", text=item["name"], values=(kind, item["created_at"], size, status))
             self._backup_items[iid] = item
 
     def _library_operation_blocked(self):
@@ -499,7 +503,7 @@ class NovelReaderApp(tk.Tk):
             return True
         return False
 
-    def start_library_backup(self):
+    def start_library_backup(self, backup_type="records"):
         if self._library_operation_blocked():
             return
         if getattr(self, "_library_backup_running", False):
@@ -510,7 +514,7 @@ class NovelReaderApp(tk.Tk):
 
         def worker():
             try:
-                self.events.put(("library_backup_done", create_library_backup()))
+                self.events.put(("library_backup_done", create_library_backup(backup_type)))
             except Exception as exc:
                 self.events.put(("library_backup_error", f"Yedek oluşturulamadı: {exc}"))
             finally:
