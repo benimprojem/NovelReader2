@@ -62,7 +62,9 @@ def repair_selected_count_mismatches(selected_issues):
             if folder == root or root not in folder.parents or folder.parent != root:
                 raise ValueError(f"Güvenli olmayan roman klasörü: {folder_name}")
             target = folder / "metadata.json" if code == "COUNT_MISMATCH_METADATA" else INDEX_FILE
-            record = _read_json(target, None)
+            record = updates.get(target)
+            if record is None:
+                record = _read_json(target, None)
             if not isinstance(record, dict):
                 raise ValueError(f"Onarım için geçerli JSON kayıt bulunamadı: {target}")
             issue = current[(code, folder_name, field)]
