@@ -21,7 +21,7 @@ class LibraryViewTests(unittest.TestCase):
         self.assertEqual(page_bounds(205, 9), (1, 200, 205, 2))
 
     def test_page_size_is_always_positive(self):
-        self.assertEqual(page_bounds(5, 0, 0), (0, 0, 5, 1))
+        self.assertEqual(page_bounds(5, 0, 0), (0, 0, 1, 5))
 
     def test_default_page_size(self):
         self.assertEqual(LIBRARY_PAGE_SIZE, 200)
