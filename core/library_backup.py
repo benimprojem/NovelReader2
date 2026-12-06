@@ -217,26 +217,19 @@ def list_library_backups():
 
 
 def restore_library_backup(backup_path):
-    """Restore under the library lock, preserving a pre-restore safety copy."""
+    """Restore only files belonging to the selected backup scope."""
     with _LIBRARY_LOCK:
         return _restore_library_backup_locked(backup_path)
 
 
 def _restore_library_backup_locked(backup_path):
-    """Validate, make a safety backup, stage, then swap library data with rollback."""
     manifest, expected = _validated_archive(backup_path)
-    safety = create_library_backup()
-
+    backup_type = manifest["backup_type"]
+    safety = create_library_backup(backup_type)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".library-restore-", dir=DATA_DIR))
-    previous_novels = stage / "previous_novels"
-    previous_index = stage / "previous_library.json"
-    staged_novels = stage / "novels"
-    staged_index = stage / "library.json"
-    live_novels = NOVELS_DIR
-    live_index = INDEX_FILE
-    moved_old_novels = moved_old_index = installed_novels = installed_index = False
-
+    installed = []
+    previous = stage / "previous"
     try:
         with zipfile.ZipFile(backup_path, "r") as archive:
             for name in expected:
@@ -244,41 +237,35 @@ def _restore_library_backup_locked(backup_path):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(name, "r") as source, target.open("wb") as output:
                     shutil.copyfileobj(source, output, length=1024 * 1024)
-
-        # Ensure a library index, when present, is valid JSON before touching live data.
-        if staged_index.exists():
+        staged_index = stage / "library.json"
+        if backup_type == "records" and staged_index.exists():
             index_data = json.loads(staged_index.read_text(encoding="utf-8"))
             if not isinstance(index_data, dict) or not isinstance(index_data.get("novels"), list):
                 raise ValueError("Yedek içindeki library.json geçerli bir novels listesi içermiyor.")
-        if staged_novels.exists() and not staged_novels.is_dir():
-            raise ValueError("Yedek içindeki novels verisi geçersiz.")
-
-        if live_novels.exists():
-            live_novels.replace(previous_novels)
-            moved_old_novels = True
-        if live_index.exists():
-            live_index.replace(previous_index)
-            moved_old_index = True
-
-        if staged_novels.exists():
-            live_novels.parent.mkdir(parents=True, exist_ok=True)
-            staged_novels.replace(live_novels)
-            installed_novels = True
-        if staged_index.exists():
-            live_index.parent.mkdir(parents=True, exist_ok=True)
-            staged_index.replace(live_index)
-            installed_index = True
+        for name in expected:
+            if name.endswith(("/metadata.json", "/chapters.json")):
+                json.loads(stage.joinpath(*PurePosixPath(name).parts).read_text(encoding="utf-8"))
+        for name in expected:
+            live = DATA_DIR.joinpath(*PurePosixPath(name).parts)
+            staged = stage.joinpath(*PurePosixPath(name).parts)
+            old = previous.joinpath(*PurePosixPath(name).parts)
+            if live.exists():
+                old.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(live, old)
+            live.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(staged, live)
+            installed.append((live, old))
         return {"restored": str(backup_path), "created_at": manifest.get("created_at", ""),
-                "safety_backup": safety["path"]}
+                "backup_type": backup_type, "safety_backup": safety["path"]}
     except Exception:
-        if installed_index and live_index.exists():
-            live_index.unlink()
-        if moved_old_index and previous_index.exists():
-            previous_index.replace(live_index)
-        if installed_novels and live_novels.exists():
-            shutil.rmtree(live_novels)
-        if moved_old_novels and previous_novels.exists():
-            previous_novels.replace(live_novels)
+        for live, old in reversed(installed):
+            try:
+                if old.exists():
+                    os.replace(old, live)
+                else:
+                    live.unlink(missing_ok=True)
+            except OSError:
+                pass
         raise
     finally:
         shutil.rmtree(stage, ignore_errors=True)
