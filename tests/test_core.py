@@ -490,9 +490,9 @@ class CoreTests(unittest.TestCase):
     def test_reading_progress_persists_and_resets_scroll_per_chapter(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            with patch.object(library_module, "ROOT", root), \\
-                 patch.object(library_module, "DATA_DIR", root / "data"), \\
-                 patch.object(library_module, "NOVELS_DIR", root / "data" / "novels"), \\
+            with patch.object(library_module, "ROOT", root), \
+                 patch.object(library_module, "DATA_DIR", root / "data"), \
+                 patch.object(library_module, "NOVELS_DIR", root / "data" / "novels"), \
                  patch.object(library_module, "INDEX_FILE", root / "data" / "library.json"):
                 library = Library()
                 metadata = {"site_id": "test", "site_name": "Test", "novel_id": "progress-test",
