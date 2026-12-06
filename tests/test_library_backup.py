@@ -69,9 +69,11 @@ class LibraryBackupTests(unittest.TestCase):
         self.assertNotIn("library.json", names)
 
         (self.novels / "one" / "chapter_1.txt").write_text("Changed chapter text", encoding="utf-8")
+        (self.novels / "one" / "chapter_2.txt").write_text("Later chapter", encoding="utf-8")
         (self.novels / "one" / "metadata.json").write_text('{"title":"Changed metadata"}', encoding="utf-8")
         backup_module.restore_library_backup(contents["path"])
         self.assertEqual((self.novels / "one" / "chapter_1.txt").read_text(encoding="utf-8"), "Original chapter text")
+        self.assertFalse((self.novels / "one" / "chapter_2.txt").exists())
         self.assertEqual(json.loads((self.novels / "one" / "metadata.json").read_text(encoding="utf-8"))["title"], "Changed metadata")
 
         backup_module.restore_library_backup(records["path"])
