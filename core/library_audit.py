@@ -44,7 +44,6 @@ def audit_library():
     else:
         indexed = [x for x in index["novels"] if isinstance(x, dict)]
 
-    indexed_folders = {str(x.get("folder") or "") for x in indexed}
     if not NOVELS_DIR.is_dir():
         issues.append({"code": "NOVELS_DIR_MISSING", "path": str(NOVELS_DIR), "detail": "novel directory missing"})
         folders = []
@@ -87,6 +86,12 @@ def audit_library():
             is_info = bool(chapter.get("is_info_page") or chapter.get("chapter_number") == 0)
             local_file = chapter.get("local_file")
             translated_file = chapter.get("translated_file")
+            status = chapter.get("translation_status", "translated" if chapter.get("translated") else "")
+            if status == "fallback_original":
+                issues.append({"code": "FALLBACK_NOT_TRANSLATION", "folder": folder.name,
+                              "chapter": label, "path": str(translated_file or ""),
+                              "detail": "fallback original text is not counted as translated"})
+
             if chapter.get("downloaded"):
                 path = _safe_local_path(folder, local_file)
                 if path is None:
@@ -123,7 +128,6 @@ def audit_library():
                 else:
                     referenced_translations.add(path)
                     exists = path.is_file()
-                    status = chapter.get("translation_status", "translated" if chapter.get("translated") else "")
                     if chapter.get("translated") and not exists:
                         issues.append({"code": "TRANSLATION_FILE_MISSING", "folder": folder.name,
                                       "chapter": label, "path": str(path), "detail": "translation flagged but file missing"})
@@ -135,9 +139,6 @@ def audit_library():
                                       "chapter": label, "path": str(path), "detail": "translation file is empty"})
                     elif exists and status == "translated" and chapter.get("translated"):
                         translated += 1
-                    elif exists and status == "fallback_original":
-                        issues.append({"code": "FALLBACK_NOT_TRANSLATION", "folder": folder.name,
-                                      "chapter": label, "path": str(path), "detail": "fallback original text is not counted as translated"})
             elif chapter.get("translated") and not is_info:
                 candidate = folder / "translated" / f"{chapter.get('chapter_id')}.txt"
                 if not candidate.is_file():
@@ -146,7 +147,7 @@ def audit_library():
                 elif candidate.stat().st_size == 0:
                     issues.append({"code": "TRANSLATION_FILE_EMPTY", "folder": folder.name,
                                   "chapter": label, "path": str(candidate), "detail": "translation file is empty"})
-                elif chapter.get("translation_status", "translated") == "translated":
+                elif status == "translated":
                     translated += 1
                     referenced_translations.add(candidate.resolve())
 
