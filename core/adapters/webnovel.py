@@ -146,23 +146,67 @@ class WebNovelAdapter:
         }
         return metadata, chapter_items
 
-    def fetch_chapter(self, chapter_url, base_url=None):
-        book_id, chapter_id = self._ids(chapter_url)
-        base_url = base_url or self.scraper._novel_base(chapter_url)
-        chapter = self._chapter_info(book_id, chapter_id, chapter_url)
-        title = str(chapter.get("chapterName") or chapter.get("name") or "")
-        content = self._content_text(chapter.get("contents") or chapter.get("content"))
-        if not content or len(content) < 40:
-            raise ValueError("WebNovel bölüm metni alınamadı. Bölüm kilitli olabilir veya API yanıtı değişmiş olabilir.")
-        next_id = str(chapter.get("nextChapterId") or "")
-        next_url = self._chapter_url(base_url, next_id, chapter.get("nextChapterName")) if next_id and next_id != "0" else ""
+    def _fetch_html_chapter(self, chapter_url, base_url):
+        """Fallback for free chapters when the JSON endpoint is unavailable."""
+        html = self.scraper.fetch(chapter_url)
+        soup = BeautifulSoup(html, "html.parser")
+        title = self.scraper._first_value(soup, "chapter_title", chapter_url)
+        content = ""
+        for selector in self.config.get("selectors", {}).get("chapter_content", []):
+            try:
+                nodes = soup.select(selector)
+            except Exception:
+                nodes = []
+            for node in nodes:
+                candidate = self.scraper._clean_reader_content(node)
+                if len(candidate) > len(content):
+                    content = candidate
+                if len(content) >= 40:
+                    break
+            if len(content) >= 40:
+                break
+        if len(content) < 40:
+            raise ValueError("WebNovel HTML okuyucusunda bölüm metni bulunamadı.")
+        next_url = self.scraper._find_next_chapter_url(
+            soup, chapter_url, base_url, self.config.get("chapter_discovery", {})
+        )
         return {
-            "title": title or f"Bölüm {chapter.get('chapterIndex', '')}".strip(),
+            "title": title or "Bölüm",
             "source_url": chapter_url,
             "content": content,
             "next_url": next_url,
             "downloaded_at": datetime.now(timezone.utc).isoformat(),
         }
+
+    def fetch_chapter(self, chapter_url, base_url=None):
+        book_id, chapter_id = self._ids(chapter_url)
+        base_url = base_url or self.scraper._novel_base(chapter_url)
+        try:
+            chapter = self._chapter_info(book_id, chapter_id, chapter_url)
+            title = str(chapter.get("chapterName") or chapter.get("name") or "")
+            content = self._content_text(chapter.get("contents") or chapter.get("content"))
+            if content and len(content) >= 40:
+                next_id = str(chapter.get("nextChapterId") or "")
+                next_url = self._chapter_url(base_url, next_id, chapter.get("nextChapterName")) if next_id and next_id != "0" else ""
+                return {
+                    "title": title or f"Bölüm {chapter.get('chapterIndex', '')}".strip(),
+                    "source_url": chapter_url,
+                    "content": content,
+                    "next_url": next_url,
+                    "downloaded_at": datetime.now(timezone.utc).isoformat(),
+                }
+            api_error = ValueError("WebNovel API yanıtında kullanılabilir bölüm metni yok.")
+        except Exception as exc:
+            api_error = exc
+
+        # Some sessions cannot use the JSON endpoint, while the free chapter may
+        # still be readable from the normal HTML page. Keep the API as primary.
+        try:
+            return self._fetch_html_chapter(chapter_url, base_url)
+        except Exception as html_error:
+            raise ValueError(
+                f"WebNovel bölümü API ve HTML üzerinden alınamadı. API: {api_error}; HTML: {html_error}"
+            ) from api_error
 
     def fetch_next_chapter_url(self, chapter_url, base_url):
         book_id, chapter_id = self._ids(chapter_url)
