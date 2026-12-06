@@ -471,5 +471,45 @@ class CoreTests(unittest.TestCase):
         self.assertIn("The story begins.", result)
         self.assertIn("A hero sees ahead.", result)
 
+    def test_freewebnovel_chapter_title_comes_from_chapter_url(self):
+        config = {
+            "id": "freewebnovel", "name": "FreeWebNovel", "domain": "example.com",
+            "selectors": {"chapter_title": ["h1"], "chapter_content": [".chapter-content"]},
+            "chapter_discovery": {"next_link_selectors": [], "next_link_text_patterns": []},
+        }
+        scraper = SiteScraper(config)
+        html = """<html><body><h1>Novel Name</h1><div class="chapter-content">
+          <p>The traveler entered the old city and looked around carefully.</p>
+          <p>He continued along the narrow street, searching for the hidden gate.</p>
+          <p>Beyond the gate, the quiet garden stretched toward the distant hills.</p>
+        </div></body></html>"""
+        with patch.object(scraper, "fetch", return_value=html):
+            result = scraper.fetch_chapter("https://example.com/novel/book/chapter-3")
+        self.assertEqual(result["title"], "Chapter 3")
+
+    def test_reading_progress_persists_and_resets_scroll_per_chapter(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with patch.object(library_module, "ROOT", root), \\
+                 patch.object(library_module, "DATA_DIR", root / "data"), \\
+                 patch.object(library_module, "NOVELS_DIR", root / "data" / "novels"), \\
+                 patch.object(library_module, "INDEX_FILE", root / "data" / "library.json"):
+                library = Library()
+                metadata = {"site_id": "test", "site_name": "Test", "novel_id": "progress-test",
+                            "source_url": "https://example.com/novel", "title": "Progress Test"}
+                folder = library.add_or_update_novel(metadata, [])
+                chapter = {"chapter_id": "chapter-2", "source_url": "https://example.com/novel/chapter-2",
+                           "title": "Chapter 2"}
+                library.save_reading_progress(folder.name, chapter, scroll_fraction=0.42)
+                saved = library.get_metadata(folder.name)
+                self.assertEqual(saved["last_read_chapter_id"], "chapter-2")
+                self.assertAlmostEqual(saved["last_read_scroll"], 0.42)
+                library.save_reading_progress(folder.name, chapter)
+                self.assertAlmostEqual(library.get_metadata(folder.name)["last_read_scroll"], 0.42)
+                next_chapter = {"chapter_id": "chapter-3", "source_url": "https://example.com/novel/chapter-3",
+                                "title": "Chapter 3"}
+                library.save_reading_progress(folder.name, next_chapter)
+                self.assertEqual(library.get_metadata(folder.name)["last_read_scroll"], 0.0)
+
 if __name__ == "__main__":
     unittest.main()
