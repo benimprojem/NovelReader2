@@ -1723,7 +1723,8 @@ class NovelReaderApp(tk.Tk):
                     self.status_var.set("Kütüphane yedeklemesi başarısız")
                     messagebox.showerror("Kütüphane yedeği", payload)
                 elif event == "library_restore_done":
-                    self.library_restore_btn.configure(state="normal")
+                    if getattr(self, "library_restore_btn", None) and self.library_restore_btn.winfo_exists():
+                        self.library_restore_btn.configure(state="normal")
                     self.library_backup_btn.configure(state="normal")
                     self.active_folder = None
                     self.active_site = None
@@ -1737,7 +1738,8 @@ class NovelReaderApp(tk.Tk):
                     if getattr(self, "_backup_window", None) and self._backup_window.winfo_exists():
                         self.refresh_backup_list()
                 elif event == "library_restore_error":
-                    self.library_restore_btn.configure(state="normal")
+                    if getattr(self, "library_restore_btn", None) and self.library_restore_btn.winfo_exists():
+                        self.library_restore_btn.configure(state="normal")
                     self.library_backup_btn.configure(state="normal")
                     self.status_var.set("Kütüphane geri yüklemesi başarısız")
                     messagebox.showerror("Kütüphane geri yükleme", payload)
