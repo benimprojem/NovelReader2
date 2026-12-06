@@ -1,0 +1,245 @@
+"""Timestamped, integrity-checked backups for NovelReader's local library.
+
+Backups contain only library.json and novels/. Restoring them never replaces
+appearance or UI settings. All archive paths are validated before extraction.
+"""
+import hashlib
+import json
+import os
+import shutil
+import tempfile
+import zipfile
+from datetime import datetime
+from pathlib import Path, PurePosixPath
+
+from .library import DATA_DIR, NOVELS_DIR, INDEX_FILE
+
+BACKUP_DIR = DATA_DIR / "backups"
+MANIFEST_NAME = "manifest.json"
+FORMAT_VERSION = 1
+MAX_ARCHIVE_FILES = 200_000
+MAX_UNCOMPRESSED_BYTES = 20 * 1024 * 1024 * 1024
+
+
+def _sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _library_files():
+    files = []
+    if INDEX_FILE.is_file():
+        files.append((INDEX_FILE, "library.json"))
+    if NOVELS_DIR.exists():
+        if not NOVELS_DIR.is_dir():
+            raise ValueError("novels yolu bir klasör değil.")
+        for path in sorted(NOVELS_DIR.rglob("*")):
+            if path.is_symlink():
+                raise ValueError(f"Yedekleme güvenlik nedeniyle sembolik bağlantıyı kabul etmiyor: {path}")
+            if path.is_file():
+                files.append((path, path.relative_to(DATA_DIR).as_posix()))
+    return files
+
+
+def create_library_backup():
+    """Create a new timestamped archive without overwriting prior backups."""
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    created_at = datetime.now().astimezone().isoformat(timespec="seconds")
+    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    destination = BACKUP_DIR / f"backup_{stamp}.zip"
+    suffix = 1
+    while destination.exists():
+        destination = BACKUP_DIR / f"backup_{stamp}_{suffix:02d}.zip"
+        suffix += 1
+
+    file_rows = []
+    for source, archive_name in _library_files():
+        file_rows.append({
+            "path": archive_name,
+            "size": source.stat().st_size,
+            "sha256": _sha256(source),
+        })
+    manifest = {
+        "format_version": FORMAT_VERSION,
+        "created_at": created_at,
+        "files": file_rows,
+    }
+
+    fd, temp_name = tempfile.mkstemp(prefix=".backup-", suffix=".tmp", dir=BACKUP_DIR)
+    os.close(fd)
+    try:
+        with zipfile.ZipFile(temp_name, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+            archive.writestr(MANIFEST_NAME, json.dumps(manifest, ensure_ascii=False, indent=2))
+            for source, archive_name in _library_files():
+                archive.write(source, archive_name)
+        with zipfile.ZipFile(temp_name, "r") as archive:
+            bad = archive.testzip()
+            if bad:
+                raise ValueError(f"Yedek doğrulaması başarısız: {bad}")
+        os.replace(temp_name, destination)
+    finally:
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
+    return {"path": str(destination), "name": destination.name, "created_at": created_at,
+            "size": destination.stat().st_size}
+
+
+def _read_manifest(archive):
+    try:
+        manifest = json.loads(archive.read(MANIFEST_NAME).decode("utf-8"))
+    except (KeyError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Yedek manifest dosyası eksik veya bozuk.") from exc
+    if not isinstance(manifest, dict) or manifest.get("format_version") != FORMAT_VERSION:
+        raise ValueError("Yedek biçimi desteklenmiyor.")
+    if not isinstance(manifest.get("files"), list):
+        raise ValueError("Yedek dosya listesi geçersiz.")
+    return manifest
+
+
+def _validate_member_name(name):
+    if not isinstance(name, str) or not name or "\\\\" in name:
+        raise ValueError("Yedekte geçersiz dosya yolu bulundu.")
+    path = PurePosixPath(name)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        raise ValueError(f"Yedekte güvenli olmayan yol bulundu: {name}")
+    if name != "library.json" and not name.startswith("novels/"):
+        raise ValueError(f"Yedekte izin verilmeyen veri bulundu: {name}")
+    return name
+
+
+def _validated_archive(archive_path):
+    archive_path = Path(archive_path).resolve()
+    backup_root = BACKUP_DIR.resolve()
+    if archive_path.parent != backup_root or archive_path.suffix.lower() != ".zip":
+        raise ValueError("Geri yükleme yalnızca uygulamanın yedek klasöründeki ZIP dosyalarından yapılabilir.")
+    if not archive_path.is_file():
+        raise FileNotFoundError("Seçilen yedek dosyası bulunamadı.")
+
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        infos = archive.infolist()
+        if len(infos) > MAX_ARCHIVE_FILES:
+            raise ValueError("Yedek çok fazla dosya içeriyor.")
+        if sum(info.file_size for info in infos) > MAX_UNCOMPRESSED_BYTES:
+            raise ValueError("Yedek açıldığında izin verilen boyutu aşıyor.")
+        if archive.testzip():
+            raise ValueError("Yedek arşivinin CRC kontrolü başarısız.")
+        manifest = _read_manifest(archive)
+        rows = manifest["files"]
+        if len(rows) > MAX_ARCHIVE_FILES:
+            raise ValueError("Manifest çok fazla dosya içeriyor.")
+
+        expected = {}
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError("Manifest dosya kaydı geçersiz.")
+            name = _validate_member_name(row.get("path"))
+            if name in expected:
+                raise ValueError(f"Manifest içinde yinelenen yol: {name}")
+            if not isinstance(row.get("size"), int) or row["size"] < 0:
+                raise ValueError(f"Dosya boyutu geçersiz: {name}")
+            if not isinstance(row.get("sha256"), str) or len(row["sha256"]) != 64:
+                raise ValueError(f"Dosya özeti geçersiz: {name}")
+            expected[name] = row
+
+        archive_names = set()
+        for info in infos:
+            if info.filename == MANIFEST_NAME:
+                continue
+            name = _validate_member_name(info.filename)
+            # Reject symlinks and directory entries; only regular files are expected.
+            mode = (info.external_attr >> 16) & 0o170000
+            if mode == 0o120000 or info.is_dir():
+                raise ValueError(f"Yedekte normal dosya olmayan kayıt bulundu: {name}")
+            archive_names.add(name)
+        if archive_names != set(expected):
+            raise ValueError("Arşiv içeriği manifest ile eşleşmiyor.")
+
+        for name, row in expected.items():
+            data = archive.read(name)
+            if len(data) != row["size"] or hashlib.sha256(data).hexdigest() != row["sha256"]:
+                raise ValueError(f"Dosya bütünlük kontrolü başarısız: {name}")
+        return manifest, expected
+
+
+def list_library_backups():
+    """Return newest-first backup entries with validity and timestamp metadata."""
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    entries = []
+    for path in sorted(BACKUP_DIR.glob("backup_*.zip"), key=lambda p: p.name, reverse=True):
+        item = {"name": path.name, "path": str(path), "size": path.stat().st_size,
+                "created_at": "", "valid": False, "error": ""}
+        try:
+            with zipfile.ZipFile(path, "r") as archive:
+                manifest = _read_manifest(archive)
+            item["created_at"] = str(manifest.get("created_at") or "")
+            # Full checksum verification is intentionally deferred until restore.
+            item["valid"] = True
+        except (OSError, zipfile.BadZipFile, ValueError, KeyError) as exc:
+            item["error"] = str(exc)
+        entries.append(item)
+    return entries
+
+
+def restore_library_backup(backup_path):
+    """Validate, make a safety backup, stage, then swap library data with rollback."""
+    manifest, expected = _validated_archive(backup_path)
+    safety = create_library_backup()
+
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=".library-restore-", dir=DATA_DIR))
+    previous_novels = stage / "previous_novels"
+    previous_index = stage / "previous_library.json"
+    staged_novels = stage / "novels"
+    staged_index = stage / "library.json"
+    live_novels = NOVELS_DIR
+    live_index = INDEX_FILE
+    moved_old_novels = moved_old_index = installed_novels = installed_index = False
+
+    try:
+        with zipfile.ZipFile(backup_path, "r") as archive:
+            for name in expected:
+                target = stage.joinpath(*PurePosixPath(name).parts)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(name, "r") as source, target.open("wb") as output:
+                    shutil.copyfileobj(source, output, length=1024 * 1024)
+
+        # Ensure a library index, when present, is valid JSON before touching live data.
+        if staged_index.exists():
+            json.loads(staged_index.read_text(encoding="utf-8"))
+        if staged_novels.exists() and not staged_novels.is_dir():
+            raise ValueError("Yedek içindeki novels verisi geçersiz.")
+
+        if live_novels.exists():
+            live_novels.replace(previous_novels)
+            moved_old_novels = True
+        if live_index.exists():
+            live_index.replace(previous_index)
+            moved_old_index = True
+
+        if staged_novels.exists():
+            live_novels.parent.mkdir(parents=True, exist_ok=True)
+            staged_novels.replace(live_novels)
+            installed_novels = True
+        if staged_index.exists():
+            live_index.parent.mkdir(parents=True, exist_ok=True)
+            staged_index.replace(live_index)
+            installed_index = True
+        return {"restored": str(backup_path), "created_at": manifest.get("created_at", ""),
+                "safety_backup": safety["path"]}
+    except Exception:
+        if installed_index and live_index.exists():
+            live_index.unlink()
+        if moved_old_index and previous_index.exists():
+            previous_index.replace(live_index)
+        if installed_novels and live_novels.exists():
+            shutil.rmtree(live_novels)
+        if moved_old_novels and previous_novels.exists():
+            previous_novels.replace(live_novels)
+        raise
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
