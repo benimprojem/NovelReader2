@@ -47,8 +47,9 @@ def _library_files():
 def create_library_backup():
     """Create a new timestamped archive without overwriting prior backups."""
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    created_at = datetime.now().astimezone().isoformat(timespec="seconds")
-    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    now = datetime.now().astimezone()
+    created_at = now.isoformat(timespec="seconds")
+    stamp = now.strftime("%Y-%m-%d_%H-%M-%S")
     destination = BACKUP_DIR / f"backup_{stamp}.zip"
     suffix = 1
     while destination.exists():
@@ -158,7 +159,11 @@ def _validated_archive(archive_path):
             expected[name] = row
 
         archive_names = set()
+        all_names = set()
         for info in infos:
+            if info.filename in all_names:
+                raise ValueError(f"Yedekte yinelenen arşiv kaydı: {info.filename}")
+            all_names.add(info.filename)
             if info.filename == MANIFEST_NAME:
                 continue
             name = _validate_member_name(info.filename)
@@ -221,7 +226,9 @@ def restore_library_backup(backup_path):
 
         # Ensure a library index, when present, is valid JSON before touching live data.
         if staged_index.exists():
-            json.loads(staged_index.read_text(encoding="utf-8"))
+            index_data = json.loads(staged_index.read_text(encoding="utf-8"))
+            if not isinstance(index_data, dict) or not isinstance(index_data.get("novels"), list):
+                raise ValueError("Yedek içindeki library.json geçerli bir novels listesi içermiyor.")
         if staged_novels.exists() and not staged_novels.is_dir():
             raise ValueError("Yedek içindeki novels verisi geçersiz.")
 
