@@ -16,6 +16,7 @@ from core.site_registry import load_sites, identify_site
 from core.scraper import SiteScraper
 from core.library import DATA_DIR, Library
 from core.library_audit import audit_library
+from core.library_backup import create_library_backup, list_library_backups, restore_library_backup
 from core.downloader import download_chapters
 from core.translator import translate_chapters
 
@@ -364,6 +365,8 @@ class NovelReaderApp(tk.Tk):
         ttk.Button(bar, text="Seçili romanı sil…", command=self.delete_selected_novel).pack(side="left", padx=6)
         self.library_audit_btn = ttk.Button(bar, text="Kütüphaneyi denetle", command=self.start_library_audit)
         self.library_audit_btn.pack(side="left", padx=6)
+        self.library_backup_btn = ttk.Button(bar, text="Yedekle / Geri yükle…", command=self.show_library_backup_manager)
+        self.library_backup_btn.pack(side="left", padx=6)
 
         translate_bar = ttk.Frame(self.novel_tab)
         translate_bar.pack(fill="x", pady=(0, 8))
@@ -439,6 +442,111 @@ class NovelReaderApp(tk.Tk):
         self.preview_text.pack(side="left", fill="both", expand=True)
         self.novel_tree.bind("<<TreeviewSelect>>", lambda _e: self._select_novel())
         self.novel_tree.bind("<Double-1>", self.open_novel_for_reading)
+
+    def show_library_backup_manager(self):
+        """Open a dated backup list with explicit create and restore actions."""
+        window = tk.Toplevel(self)
+        window.title("Kütüphane yedekleri")
+        window.geometry("760x420")
+        self._backup_window = window
+        ttk.Label(window, text="Yedekler tarih ve saatle saklanır. Geri yükleme öncesinde mevcut kütüphane ayrıca yedeklenir.").pack(anchor="w", padx=10, pady=(10, 6))
+        columns = ("created", "size", "state")
+        tree = ttk.Treeview(window, columns=columns, show="tree headings", selectmode="browse")
+        tree.heading("#0", text="Yedek dosyası")
+        tree.heading("created", text="Oluşturulma tarihi")
+        tree.heading("size", text="Boyut")
+        tree.heading("state", text="Durum")
+        tree.column("#0", width=250)
+        tree.column("created", width=230)
+        tree.column("size", width=90, anchor="e")
+        tree.column("state", width=150)
+        tree.pack(fill="both", expand=True, padx=10, pady=6)
+        self._backup_tree = tree
+        self._backup_items = {}
+        buttons = ttk.Frame(window)
+        buttons.pack(fill="x", padx=10, pady=(0, 10))
+        ttk.Button(buttons, text="Listeyi yenile", command=self.refresh_backup_list).pack(side="left")
+        ttk.Button(buttons, text="Yeni yedek oluştur", command=self.start_library_backup).pack(side="left", padx=6)
+        self.library_restore_btn = ttk.Button(buttons, text="Seçili yedeği geri yükle", command=self.restore_selected_library_backup)
+        self.library_restore_btn.pack(side="left", padx=6)
+        self.refresh_backup_list()
+
+    def refresh_backup_list(self):
+        tree = getattr(self, "_backup_tree", None)
+        if not tree or not tree.winfo_exists():
+            return
+        tree.delete(*tree.get_children())
+        self._backup_items = {}
+        try:
+            backups = list_library_backups()
+        except Exception as exc:
+            messagebox.showerror("Yedek listesi", str(exc))
+            return
+        for item in backups:
+            status = "Manifest OK" if item["valid"] else "Bozuk: " + item["error"]
+            size = f"{item['size'] / (1024 * 1024):.2f} MB"
+            iid = tree.insert("", "end", text=item["name"], values=(item["created_at"], size, status))
+            self._backup_items[iid] = item
+
+    def _library_operation_blocked(self):
+        if self.download_running or self.translate_running:
+            messagebox.showwarning("İşlem devam ediyor",
+                "İndirme veya çeviri çalışırken kütüphane yedekleme/geri yükleme yapılmamalı. Önce işlemi tamamlayın veya durdurun.")
+            return True
+        return False
+
+    def start_library_backup(self):
+        if self._library_operation_blocked():
+            return
+        if getattr(self, "_library_backup_running", False):
+            return
+        self._library_backup_running = True
+        self.library_backup_btn.configure(state="disabled")
+        self.status_var.set("Kütüphane yedekleniyor…")
+
+        def worker():
+            try:
+                self.events.put(("library_backup_done", create_library_backup()))
+            except Exception as exc:
+                self.events.put(("library_backup_error", f"Yedek oluşturulamadı: {exc}"))
+            finally:
+                self._library_backup_running = False
+
+        threading.Thread(target=worker, daemon=True, name="NovelReader-Library-Backup").start()
+
+    def restore_selected_library_backup(self):
+        if self._library_operation_blocked():
+            return
+        tree = getattr(self, "_backup_tree", None)
+        selection = tree.selection() if tree and tree.winfo_exists() else ()
+        if not selection:
+            messagebox.showinfo("Yedek seçilmedi", "Önce listeden geri yüklenecek yedeği seçin.")
+            return
+        item = self._backup_items.get(selection[0])
+        if not item or not item["valid"]:
+            messagebox.showerror("Yedek kullanılamıyor", "Seçilen yedeğin manifest bilgisi geçersiz.")
+            return
+        if getattr(self, "_library_restore_running", False):
+            return
+        confirm = messagebox.askyesno("Geri yüklemeyi onayla",
+            f"Şu yedek kütüphaneye geri yüklenecek:\n\n{item['name']}\n{item['created_at']}\n\n"
+            "Mevcut kütüphane önce ayrı bir güvenlik yedeğine alınacak. Devam edilsin mi?")
+        if not confirm:
+            return
+        self._library_restore_running = True
+        self.library_restore_btn.configure(state="disabled")
+        self.library_backup_btn.configure(state="disabled")
+        self.status_var.set("Yedek doğrulanıyor ve kütüphane geri yükleniyor…")
+
+        def worker():
+            try:
+                self.events.put(("library_restore_done", restore_library_backup(item["path"])))
+            except Exception as exc:
+                self.events.put(("library_restore_error", f"Geri yükleme başarısız: {exc}"))
+            finally:
+                self._library_restore_running = False
+
+        threading.Thread(target=worker, daemon=True, name="NovelReader-Library-Restore").start()
 
     def start_library_audit(self):
         """Run the non-mutating library audit off the Tk main thread."""
@@ -1604,6 +1712,35 @@ class NovelReaderApp(tk.Tk):
                     self.library_audit_btn.configure(state="normal")
                     self.status_var.set("Kütüphane denetimi başarısız")
                     messagebox.showerror("Kütüphane denetimi", payload)
+                elif event == "library_backup_done":
+                    self.library_backup_btn.configure(state="normal")
+                    self.status_var.set("Kütüphane yedeği oluşturuldu")
+                    messagebox.showinfo("Kütüphane yedeği", f"Yedek oluşturuldu:\n{payload['path']}")
+                    if getattr(self, "_backup_window", None) and self._backup_window.winfo_exists():
+                        self.refresh_backup_list()
+                elif event == "library_backup_error":
+                    self.library_backup_btn.configure(state="normal")
+                    self.status_var.set("Kütüphane yedeklemesi başarısız")
+                    messagebox.showerror("Kütüphane yedeği", payload)
+                elif event == "library_restore_done":
+                    self.library_restore_btn.configure(state="normal")
+                    self.library_backup_btn.configure(state="normal")
+                    self.active_folder = None
+                    self.active_site = None
+                    self.active_chapters = []
+                    self.current_reading_key = None
+                    self.current_reading_folder = None
+                    self.refresh_novels()
+                    self.status_var.set("Kütüphane seçilen yedekten geri yüklendi")
+                    messagebox.showinfo("Geri yükleme tamamlandı",
+                        f"Seçilen yedek geri yüklendi.\n\nGeri yükleme öncesi güvenlik yedeği:\n{payload['safety_backup']}")
+                    if getattr(self, "_backup_window", None) and self._backup_window.winfo_exists():
+                        self.refresh_backup_list()
+                elif event == "library_restore_error":
+                    self.library_restore_btn.configure(state="normal")
+                    self.library_backup_btn.configure(state="normal")
+                    self.status_var.set("Kütüphane geri yüklemesi başarısız")
+                    messagebox.showerror("Kütüphane geri yükleme", payload)
                 elif event == "error":
                     self.add_btn.configure(state="normal")
                     self.status_var.set("İşlem başarısız")
