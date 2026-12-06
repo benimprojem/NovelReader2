@@ -488,7 +488,7 @@ Novel List sekmesindeki **Yedekle / Geri yükle…** düğmesini kullanın.
 - Yedek listesinde tarih, boyut ve manifest durumu gösterilir. Tam dosya bütünlüğü kontrolü geri yükleme sırasında yapılır.
 - Geri yüklemek için listeden bir yedek seçin ve **Seçili yedeği geri yükle** düğmesine basın.
 - Geri yükleme öncesinde aynı kapsamdaki mevcut veriler otomatik olarak yeni bir güvenlik yedeğine alınır.
-- Kayıt yedeği geri yükleme roman metinlerini değiştirmez; roman içerik yedeği geri yükleme de metadata ve bölüm kayıtlarını değiştirmez.
+- Kayıt yedeği geri yükleme roman metinlerini değiştirmez; roman içerik yedeği geri yükleme de metadata ve bölüm kayıtlarını değiştirmez. Seçilen yedek kapsamındaki daha yeni dosyalar, snapshot ile tutarlılık için kaldırılır; diğer kapsam aynen korunur.
 - Yedek bozuksa veya içeriği doğrulanamıyorsa geri yükleme başlatılmaz.
 - İndirme veya çeviri sürerken yedekleme/geri yükleme başlatılamaz; önce çalışan işlemi tamamlayın veya durdurun.
 
@@ -671,7 +671,7 @@ Bu alanın önceliği, kütüphane kayıtlarının gerçek dosyalarla tutarlı k
 
 **İlk uygulama adımı:** `core/library_audit.py` içinde salt okunur kütüphane denetimi ve Novel List sekmesinde **Kütüphaneyi denetle** düğmesi eklendi. Denetim; eksik/bozuk metadata ve bölüm kayıtlarını, eksik/boş dosyaları, dosya-kayıt eşleşmelerini, yetkisiz dosya yollarını, sahipsiz bölüm/çeviri dosyalarını ve metadata/index sayaç uyuşmazlıklarını raporlar. Denetim arka planda çalışır ve mevcut dosyaları değiştirmez. Regresyon testleri `tests/test_library_audit.py` içindedir.
 
-**LIB-005 ilk teslimatı:** `core/library_backup.py` ve Novel List sekmesindeki **Yedekle / Geri yükle…** arayüzü eklendi. Kayıt yedekleri (`library.json`, `metadata.json`, `chapters.json`) ve roman içerik yedekleri (bölüm/bilgi/çeviri metinleri) ayrı tutulur; içerik yedeği otomatik olarak her kayıt yedeğine eklenmez. Geri yükleme yalnızca seçilen kapsamın dosyalarını değiştirir. SHA-256 ve arşiv yolu kontrolleri, aynı kapsam için otomatik güvenlik yedeği ve dosya bazlı geri alma uygulanır. İndirme/çeviri çalışırken yedekleme ve geri yükleme engellenir. Görünüm/pencere ayarları yedeklenmez. Testler `tests/test_library_backup.py` içindedir.
+**LIB-005 ilk teslimatı:** `core/library_backup.py` ve Novel List sekmesindeki **Yedekle / Geri yükle…** arayüzü eklendi. Kayıt yedekleri (`library.json`, `metadata.json`, `chapters.json`) ve roman içerik yedekleri (bölüm/bilgi/çeviri metinleri) ayrı tutulur; içerik yedeği otomatik olarak her kayıt yedeğine eklenmez. Geri yükleme yalnızca seçilen kapsamı snapshot olarak geri getirir: o kapsamdaki daha yeni dosyalar kaldırılır, diğer kapsam korunur. SHA-256 ve arşiv yolu kontrolleri, aynı kapsam için otomatik güvenlik yedeği ve dosya bazlı geri alma uygulanır. İndirme/çeviri çalışırken yedekleme ve geri yükleme engellenir. Görünüm/pencere ayarları yedeklenmez. Testler `tests/test_library_backup.py` içindedir.
 
 Bu dalda LIB-001/002/004 için denetim temeli ve LIB-005 için ilk yedekleme/geri yükleme akışı uygulanmıştır. LIB-003 güvenli onarım ve LIB-006 büyük kütüphane optimizasyonu henüz tamamlanmamıştır. Testler CI veya yerel ortamda çalıştırılmalıdır; başarı durumu doğrulanmadan tamamlandı kabul edilmemelidir.
 
