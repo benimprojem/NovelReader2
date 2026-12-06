@@ -34,6 +34,8 @@ class FakeScraper:
             "id": "webnovel",
             "name": "WebNovel",
             "endpoints": {"chapter_content": "https://www.webnovel.com/go/pcm/chapter/getContent"},
+            "selectors": {"chapter_title": [".cha-tit"], "chapter_content": [".cha-words"]},
+            "chapter_discovery": {},
         }
         self.session = FakeSession(payload)
         self.html = "<html><head><title>Example Novel</title></head><body><h1>Example Novel</h1></body></html>"
