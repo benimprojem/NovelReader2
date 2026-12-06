@@ -29,9 +29,12 @@ def _sha256(path):
     return digest.hexdigest()
 
 
-def _library_files():
+def _library_files(backup_type):
+    """Select metadata records or novel content, never both in one archive."""
+    if backup_type not in ("records", "content"):
+        raise ValueError("Bilinmeyen yedek türü.")
     files = []
-    if INDEX_FILE.is_file():
+    if backup_type == "records" and INDEX_FILE.is_file():
         files.append((INDEX_FILE, "library.json"))
     if NOVELS_DIR.exists():
         if not NOVELS_DIR.is_dir():
@@ -39,30 +42,32 @@ def _library_files():
         for path in sorted(NOVELS_DIR.rglob("*")):
             if path.is_symlink():
                 raise ValueError(f"Yedekleme güvenlik nedeniyle sembolik bağlantıyı kabul etmiyor: {path}")
-            if path.is_file():
+            if not path.is_file():
+                continue
+            is_record = path.name in ('metadata.json', 'chapters.json')
+            if (backup_type == "records" and is_record) or (backup_type == "content" and not is_record):
                 files.append((path, path.relative_to(DATA_DIR).as_posix()))
     return files
-
-
-def create_library_backup():
-    """Create a consistent timestamped snapshot under the library lock."""
+def create_library_backup(backup_type="records"):
+    """Create a consistent timestamped snapshot of one selected backup scope."""
     with _LIBRARY_LOCK:
-        return _create_library_backup_locked()
+        return _create_library_backup_locked(backup_type)
 
 
-def _create_library_backup_locked():
+def _create_library_backup_locked(backup_type="records"):
     """Create a new timestamped archive without overwriting prior backups."""
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     now = datetime.now().astimezone()
     created_at = now.isoformat(timespec="seconds")
     stamp = now.strftime("%Y-%m-%d_%H-%M-%S")
-    destination = BACKUP_DIR / f"backup_{stamp}.zip"
+    prefix = "backup_records" if backup_type == "records" else "backup_content"
+    destination = BACKUP_DIR / f"{prefix}_{stamp}.zip"
     suffix = 1
     while destination.exists():
-        destination = BACKUP_DIR / f"backup_{stamp}_{suffix:02d}.zip"
+        destination = BACKUP_DIR / f"{prefix}_{stamp}_{suffix:02d}.zip"
         suffix += 1
 
-    sources = _library_files()
+    sources = _library_files(backup_type)
     file_rows = []
     for source, archive_name in sources:
         file_rows.append({
@@ -72,6 +77,7 @@ def _create_library_backup_locked():
         })
     manifest = {
         "format_version": FORMAT_VERSION,
+        "backup_type": backup_type,
         "created_at": created_at,
         "files": file_rows,
     }
@@ -103,7 +109,7 @@ def _create_library_backup_locked():
         except FileNotFoundError:
             pass
     return {"path": str(destination), "name": destination.name, "created_at": created_at,
-            "size": destination.stat().st_size}
+            "backup_type": backup_type, "size": destination.stat().st_size}
 
 
 def _read_manifest(archive):
@@ -113,6 +119,8 @@ def _read_manifest(archive):
         raise ValueError("Yedek manifest dosyası eksik veya bozuk.") from exc
     if not isinstance(manifest, dict) or manifest.get("format_version") != FORMAT_VERSION:
         raise ValueError("Yedek biçimi desteklenmiyor.")
+    if manifest.get("backup_type") not in ("records", "content"):
+        raise ValueError("Yedek türü tanınmıyor.")
     if not isinstance(manifest.get("files"), list):
         raise ValueError("Yedek dosya listesi geçersiz.")
     return manifest
@@ -194,11 +202,12 @@ def list_library_backups():
     entries = []
     for path in sorted(BACKUP_DIR.glob("backup_*.zip"), key=lambda p: p.name, reverse=True):
         item = {"name": path.name, "path": str(path), "size": path.stat().st_size,
-                "created_at": "", "valid": False, "error": ""}
+                "created_at": "", "backup_type": "", "valid": False, "error": ""}
         try:
             with zipfile.ZipFile(path, "r") as archive:
                 manifest = _read_manifest(archive)
             item["created_at"] = str(manifest.get("created_at") or "")
+            item["backup_type"] = manifest["backup_type"]
             # Full checksum verification is intentionally deferred until restore.
             item["valid"] = True
         except (OSError, zipfile.BadZipFile, ValueError, KeyError) as exc:
