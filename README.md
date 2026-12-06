@@ -589,10 +589,68 @@ Aşağıdaki maddeler geliştirme fikirleri ve olası sonraki adımlardır; mevc
 
 ### Kütüphane ve veri yönetimi
 
-- Kayıtlı romanların ve bölüm dosyalarının tutarlılığını denetleyen araçlar geliştirmek.
-- Eksik dosya ve hatalı kayıtları tespit etmek.
-- Yedekleme ve geri yükleme akışlarını iyileştirmek.
-- Büyük kütüphanelerde listeleme ve arama deneyimini geliştirmek.
+Bu alanın önceliği, kütüphane kayıtlarının gerçek dosyalarla tutarlı kalması ve veri kaybının önlenmesidir. Aşağıdaki işler geliştirme planına eklenmiştir; tamamlanmış özellikler değildir.
+
+#### LIB-001 — Kütüphane ve bölüm bütünlüğü denetimi
+
+- Roman metadata kayıtlarını, bölüm kayıtlarını ve yerel dosyaları karşılaştırmak.
+- Denetimi kullanıcı tarafından başlatılabilir yapmak; büyük kütüphanelerde ilerleme ve sonuç özeti göstermek.
+- Denetim raporunda romanı, bölüm kimliğini, sorunun türünü ve ilgili dosya yolunu belirtmek.
+- Denetim yalnızca raporlama modunda çalışabilmeli; kullanıcı onayı olmadan kayıt veya dosya silmemeli.
+
+**Kabul ölçütü:** Kayıt-dosya uyuşmazlıkları tespit edilir ve denetim sırasında mevcut roman/bölüm verileri değiştirilmez.
+
+#### LIB-002 — Eksik dosya ve hatalı kayıt tespiti
+
+- Dosyası bulunmayan bölüm kayıtlarını tespit etmek.
+- Bölüm kaydı bulunmayan yerel bölüm dosyalarını tespit etmek.
+- Boş, okunamayan veya beklenen biçimde olmayan dosyaları belirlemek.
+- Boş/eksik başlık, geçersiz bölüm numarası, yinelenen kimlik ve bozuk metadata kayıtlarını raporlamak.
+- Orijinal bölüm, çeviri ve çeviri başarısızlığında saklanan orijinal yedeği birbirinden ayırmak.
+
+**Kabul ölçütü:** Sorun türleri ayrı raporlanır; geçerli orijinal dosyalar çeviri eksikliği nedeniyle hatalı dosya olarak işaretlenmez.
+
+#### LIB-003 — Güvenli veri onarımı
+
+- LIB-001 ve LIB-002 raporlarından seçilen sorunlar için onarım seçenekleri sunmak.
+- Dosya silme, kayıt silme veya yeniden oluşturma işlemlerini varsayılan olarak otomatik yapmamak.
+- Onarım öncesinde etkilenen kayıtların yedeğini almak ve yapılan değişiklikleri raporlamak.
+- Uygun işlemler için geri alınabilir onarım akışı sağlamak.
+
+**Kabul ölçütü:** Kullanıcı onayı olmadan yıkıcı işlem yapılmaz; onarımın hangi kayıt ve dosyaları değiştirdiği görülebilir.
+
+#### LIB-004 — İndirilen ve çevrilen bölüm sayaçlarının doğrulanması
+
+- İndirilen bölüm sayısını yalnızca geçerli ve mevcut orijinal bölüm dosyalarına göre hesaplamak.
+- Çevrilen bölüm sayısını yalnızca geçerli çeviri içeriği bulunan bölümlere göre hesaplamak.
+- Çeviri başarısız olduğunda orijinal metnin yedek olarak saklanmasını başarılı çeviri saymamak.
+- Veritabanındaki sayaçları hesaplanan değerlerle karşılaştırmak; farkları raporlamak ve kontrollü olarak düzeltmek.
+- İndirme veya çeviri yarıda kaldığında sayaçların yanlış artmasını önlemek; işlem tamamlandıktan sonra kayıt ve dosya durumunu birlikte doğrulamak.
+- Site tarafından bildirilen toplam bölüm sayısını, keşfedilen bölüm sayısını, indirilen bölüm sayısını ve çevrilen bölüm sayısını ayrı kavramlar olarak korumak.
+
+**Kabul ölçütü:** Sayaçlar gerçek dosya/kayıt durumuyla uzlaştırılabilir; yarım kalan veya başarısız işlem başarı sayısını artırmaz.
+
+#### LIB-005 — Yedekleme ve geri yükleme
+
+- Roman metadata, bölüm kayıtları, orijinal dosyalar, çeviriler ve gerekli kullanıcı ayarları için tutarlı yedek oluşturmak.
+- Yedek kapsamını ve oluşturulma zamanını belirtmek; büyük arşivler için işlem ilerlemesini göstermek.
+- Yedek dosyasının bütünlüğünü doğrulamak.
+- Geri yükleme öncesinde mevcut verileri korumak ve hedef kütüphane içeriğini kullanıcıya göstermek.
+- Hatalı veya eksik yedekten geri yüklemeyi engellemek ya da açık uyarıyla durdurmak.
+
+**Kabul ölçütü:** Yedek doğrulanabilir; geri yükleme sırasında mevcut kütüphane yanlışlıkla üzerine yazılmaz ve işlem sonucu raporlanır.
+
+#### LIB-006 — Büyük kütüphanelerde listeleme ve arama
+
+- Roman listesini ve bölüm listesini büyük koleksiyonlarda daha verimli yüklemek.
+- Başlık, yazar, site ve okuma/indirme/çeviri durumu gibi alanlarda arama ve filtreleme sağlamak veya mevcut deneyimi iyileştirmek.
+- Gereksiz tam liste yenilemelerini ve arayüzün uzun süre bloklanmasını azaltmak.
+- Dosya bütünlüğü taramasını her liste açılışında zorunlu kılmamak; denetimi ayrı ve kontrollü bir işlem olarak yürütmek.
+- Arama ve listeleme sonuçlarında mevcut roman/bölüm kimliklerini korumak.
+
+**Kabul ölçütü:** Büyük kütüphanelerde arama ve listeleme arayüzü kullanılabilir kalır; filtreleme bölüm kimliklerini veya okuma konumunu değiştirmez.
+
+**Önerilen uygulama sırası:** LIB-001 → LIB-002 → LIB-004 → LIB-003 → LIB-005 → LIB-006. Önce güvenilir denetim ve sayaç doğrulaması yapılmalı; onarım, yedekleme ve performans çalışmaları bu doğrulanmış temel üzerine kurulmalıdır.
 
 ### Okuma deneyimi
 
