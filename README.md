@@ -478,6 +478,22 @@ NovelReader2/
 
 Gerçek dosya içeriği ve klasörler sürüme göre değişebilir.
 
+### Kütüphane yedeği oluşturma ve geri yükleme
+
+Novel List sekmesindeki **Yedekle / Geri yükle…** düğmesini kullanın.
+
+- **Kayıtları yedekle** yalnızca `library.json`, `metadata.json` ve `chapters.json` dosyalarını arşivler. Bu yedek küçüktür ve sık alınabilir.
+- **Roman içeriklerini yedekle** bölüm metinlerini, bilgi sayfası metinlerini ve çeviri dosyalarını ayrı arşivler. Büyük olabileceği için yalnızca gerektiğinde alın.
+- İki tür de `data/backups/` altında ayrı tarih-saatli ZIP dosyaları olarak saklanır; bir tür diğerini içermez.
+- Yedek listesinde tarih, boyut ve manifest durumu gösterilir. Tam dosya bütünlüğü kontrolü geri yükleme sırasında yapılır.
+- Geri yüklemek için listeden bir yedek seçin ve **Seçili yedeği geri yükle** düğmesine basın.
+- Geri yükleme öncesinde aynı kapsamdaki mevcut veriler otomatik olarak yeni bir güvenlik yedeğine alınır.
+- Kayıt yedeği geri yükleme roman metinlerini değiştirmez; roman içerik yedeği geri yükleme de metadata ve bölüm kayıtlarını değiştirmez. Seçilen yedek kapsamındaki daha yeni dosyalar, snapshot ile tutarlılık için kaldırılır; diğer kapsam aynen korunur.
+- Yedek bozuksa veya içeriği doğrulanamıyorsa geri yükleme başlatılmaz.
+- İndirme veya çeviri sürerken yedekleme/geri yükleme başlatılamaz; önce çalışan işlemi tamamlayın veya durdurun.
+
+Yedekler görünüm ve pencere ayarlarını içermez. Yedek dosyalarını elle düzenlemeyin. Önemli arşivleri uygulama klasöründen ayrı bir diske de kopyalamak önerilir.
+
 ### Veri kaybını önlemek için
 
 - Uygulamayı güncellemeden önce `data/` klasörünü yedekleyin.
@@ -589,10 +605,81 @@ Aşağıdaki maddeler geliştirme fikirleri ve olası sonraki adımlardır; mevc
 
 ### Kütüphane ve veri yönetimi
 
-- Kayıtlı romanların ve bölüm dosyalarının tutarlılığını denetleyen araçlar geliştirmek.
-- Eksik dosya ve hatalı kayıtları tespit etmek.
-- Yedekleme ve geri yükleme akışlarını iyileştirmek.
-- Büyük kütüphanelerde listeleme ve arama deneyimini geliştirmek.
+Bu alanın önceliği, kütüphane kayıtlarının gerçek dosyalarla tutarlı kalması ve veri kaybının önlenmesidir. Maddeler geliştirme planını ve mevcut teslimat durumunu birlikte gösterir.
+
+#### LIB-001 — Kütüphane ve bölüm bütünlüğü denetimi
+
+- Roman metadata kayıtlarını, bölüm kayıtlarını ve yerel dosyaları karşılaştırmak.
+- Denetimi kullanıcı tarafından başlatılabilir yapmak; büyük kütüphanelerde ilerleme ve sonuç özeti göstermek.
+- Denetim raporunda romanı, bölüm kimliğini, sorunun türünü ve ilgili dosya yolunu belirtmek.
+- Denetim yalnızca raporlama modunda çalışabilmeli; kullanıcı onayı olmadan kayıt veya dosya silmemeli.
+
+**Kabul ölçütü:** Kayıt-dosya uyuşmazlıkları tespit edilir ve denetim sırasında mevcut roman/bölüm verileri değiştirilmez.
+
+#### LIB-002 — Eksik dosya ve hatalı kayıt tespiti
+
+- Dosyası bulunmayan bölüm kayıtlarını tespit etmek.
+- Bölüm kaydı bulunmayan yerel bölüm dosyalarını tespit etmek.
+- Boş, okunamayan veya beklenen biçimde olmayan dosyaları belirlemek.
+- Boş/eksik başlık, geçersiz bölüm numarası, yinelenen kimlik ve bozuk metadata kayıtlarını raporlamak.
+- Orijinal bölüm, çeviri ve çeviri başarısızlığında saklanan orijinal yedeği birbirinden ayırmak.
+
+**Kabul ölçütü:** Sorun türleri ayrı raporlanır; geçerli orijinal dosyalar çeviri eksikliği nedeniyle hatalı dosya olarak işaretlenmez.
+
+#### LIB-003 — Güvenli veri onarımı
+
+- LIB-001 ve LIB-002 raporlarından seçilen sorunlar için onarım seçenekleri sunmak.
+- Dosya silme, kayıt silme veya yeniden oluşturma işlemlerini varsayılan olarak otomatik yapmamak.
+- Onarım öncesinde etkilenen kayıtların yedeğini almak ve yapılan değişiklikleri raporlamak.
+- Uygun işlemler için geri alınabilir onarım akışı sağlamak.
+
+**Kabul ölçütü:** Kullanıcı onayı olmadan yıkıcı işlem yapılmaz; onarımın hangi kayıt ve dosyaları değiştirdiği görülebilir.
+
+#### LIB-004 — İndirilen ve çevrilen bölüm sayaçlarının doğrulanması
+
+- İndirilen bölüm sayısını yalnızca geçerli ve mevcut orijinal bölüm dosyalarına göre hesaplamak.
+- Çevrilen bölüm sayısını yalnızca geçerli çeviri içeriği bulunan bölümlere göre hesaplamak.
+- Çeviri başarısız olduğunda orijinal metnin yedek olarak saklanmasını başarılı çeviri saymamak.
+- Veritabanındaki sayaçları hesaplanan değerlerle karşılaştırmak; farkları raporlamak ve kontrollü olarak düzeltmek.
+- İndirme veya çeviri yarıda kaldığında sayaçların yanlış artmasını önlemek; işlem tamamlandıktan sonra kayıt ve dosya durumunu birlikte doğrulamak.
+- Site tarafından bildirilen toplam bölüm sayısını, keşfedilen bölüm sayısını, indirilen bölüm sayısını ve çevrilen bölüm sayısını ayrı kavramlar olarak korumak.
+
+**Kabul ölçütü:** Sayaçlar gerçek dosya/kayıt durumuyla uzlaştırılabilir; yarım kalan veya başarısız işlem başarı sayısını artırmaz.
+
+#### LIB-005 — Yedekleme ve geri yükleme
+
+- `library.json`, `metadata.json` ve `chapters.json` dosyalarını içeren küçük **kayıt yedeğini** roman metinlerinden ayrı tutmak.
+- Bölüm metinleri, bilgi sayfası metinleri ve çeviri dosyalarını içeren **roman içerik yedeğini** ayrı ve isteğe bağlı çalıştırmak.
+- Her yedek türünün tarih-saatini ve kapsamını belirtmek; yedekleri listeleyip kullanıcıya seçim yaptırmak.
+- Dosya boyutu ve SHA-256 özetleriyle yedek bütünlüğünü doğrulamak; güvenli olmayan arşiv yollarını reddetmek.
+- Geri yükleme öncesinde yalnızca aynı kapsamdaki mevcut veriyi otomatik güvenlik yedeğine almak.
+- Kayıt yedeği geri yüklenirken roman metinlerine dokunmamak; içerik yedeği geri yüklenirken metadata ve bölüm kayıtlarına dokunmamak.
+- Dosyaları geçici alanda doğruladıktan sonra tek tek devreye almak; işlem hatasında değiştirilen dosyaları geri almak.
+- Görünüm ve pencere ayarlarını kütüphane yedeğine dahil etmemek.
+
+**Kabul ölçütü:** Yedek doğrulanabilir; geri yükleme sırasında mevcut kütüphane yanlışlıkla üzerine yazılmaz ve işlem sonucu raporlanır.
+
+#### LIB-006 — Büyük kütüphanelerde listeleme ve arama
+
+- Roman listesini ve bölüm listesini büyük koleksiyonlarda daha verimli yüklemek.
+- Başlık, yazar, site ve okuma/indirme/çeviri durumu gibi alanlarda arama ve filtreleme sağlamak veya mevcut deneyimi iyileştirmek.
+- Gereksiz tam liste yenilemelerini ve arayüzün uzun süre bloklanmasını azaltmak.
+- Dosya bütünlüğü taramasını her liste açılışında zorunlu kılmamak; denetimi ayrı ve kontrollü bir işlem olarak yürütmek.
+- Arama ve listeleme sonuçlarında mevcut roman/bölüm kimliklerini korumak.
+
+**Kabul ölçütü:** Büyük kütüphanelerde arama ve listeleme arayüzü kullanılabilir kalır; filtreleme bölüm kimliklerini veya okuma konumunu değiştirmez.
+
+**İlk uygulama adımı:** `core/library_audit.py` içinde salt okunur kütüphane denetimi ve Novel List sekmesinde **Kütüphaneyi denetle** düğmesi eklendi. Denetim; eksik/bozuk metadata ve bölüm kayıtlarını, eksik/boş dosyaları, dosya-kayıt eşleşmelerini, yetkisiz dosya yollarını, sahipsiz bölüm/çeviri dosyalarını ve metadata/index sayaç uyuşmazlıklarını raporlar. Denetim arka planda çalışır ve mevcut dosyaları değiştirmez. Regresyon testleri `tests/test_library_audit.py` içindedir.
+
+**LIB-003 ilk teslimatı:** Denetim raporunda kullanıcı çoklu seçim yaparak `downloaded_chapter_count` ve `translated_chapter_count` metadata/index uyuşmazlıklarını düzeltebilir. Ayrıca dosyası mevcut ve boş olmayan, ancak `downloaded` işareti kapalı olan bölüm kayıtlarını da seçerek indirilmiş olarak işaretleyebilir; ilgili metadata/index indirme sayaçları aynı işlemde eşitlenir. Onarım öncesinde yeni bir kayıt kapsamı güvenlik yedeği alınır; roman metinleri kopyalanmaz veya değiştirilmez. İşlemden hemen önce denetim yeniden çalıştırılır ve artık geçerli olmayan seçimler reddedilir. Değişiklikler `data/repair_history.jsonl` dosyasına eski/yeni değerleri ve güvenlik yedeği yoluyla kaydedilir. Bir yazma hatasında değiştirilen JSON dosyaları önceki bayt içeriklerine döndürülür. Eksik dosyalar, sahipsiz dosyalar, çeviri dosyası/çeviri işareti uyuşmazlıkları, bozuk JSON ve diğer belirsiz sorunlar bu aşamada otomatik onarılmaz; yalnızca raporlanır. Regresyon testleri `tests/test_library_repair.py` içindedir; doğrulanmış indirme dosyası/işaret onarımının bölüm kaydını ve sayaçları birlikte eşitlediği, bölüm metnine dokunmadığı da kapsanır.
+
+**LIB-006 ilk teslimatı:** Ana kütüphane yenilemesinde artık her romanın `chapters.json` dosyası sırayla açılıp yeniden yazılmaz. Liste yalnızca küçük `library.json` indeksinden oluşturulur; eski bölüm kayıtlarının normalleştirilmesi kullanıcı romanı açtığında tembel olarak yapılır ve yalnızca o romanın satırı güncellenir. Roman araması başlık, yazar, site adı/kimliği ve klasör adında sonraki eşleşmeye gider. Bu, her yenilemede toplam bölüm sayısı kadar disk okuma/yazma yapılmasını önler. Büyük listeler için sayfalama ve daha ileri indeksleme henüz sonraki LIB-006 işleri arasındadır.
+
+**LIB-005 ilk teslimatı:** `core/library_backup.py` ve Novel List sekmesindeki **Yedekle / Geri yükle…** arayüzü eklendi. Kayıt yedekleri (`library.json`, `metadata.json`, `chapters.json`) ve roman içerik yedekleri (bölüm/bilgi/çeviri metinleri) ayrı tutulur; içerik yedeği otomatik olarak her kayıt yedeğine eklenmez. Geri yükleme yalnızca seçilen kapsamı snapshot olarak geri getirir: o kapsamdaki daha yeni dosyalar kaldırılır, diğer kapsam korunur. SHA-256 ve arşiv yolu kontrolleri, aynı kapsam için otomatik güvenlik yedeği ve dosya bazlı geri alma uygulanır. İndirme/çeviri çalışırken yedekleme ve geri yükleme engellenir. Görünüm/pencere ayarları yedeklenmez. Testler `tests/test_library_backup.py` içindedir.
+
+Bu dalda LIB-001/002/004 için denetim temeli, LIB-003 için seçilmiş sayaç uyuşmazlıklarına sınırlı güvenli onarım ve LIB-005 için ayrı kapsamlı yedekleme/geri yükleme akışı uygulanmıştır. LIB-003 kapsamındaki diğer onarımlar ve LIB-006 büyük kütüphane optimizasyonu henüz tamamlanmamıştır. Testler CI veya yerel ortamda çalıştırılmalıdır; başarı durumu doğrulanmadan tamamlandı kabul edilmemelidir.
+
+**Önerilen uygulama sırası:** LIB-001 → LIB-002 → LIB-004 → LIB-005 → LIB-003 → LIB-006. Güvenli onarıma başlamadan önce tarih-saatli yedekleme ve geri yükleme altyapısının hazır olması veri kaybı riskini azaltır.
 
 ### Okuma deneyimi
 

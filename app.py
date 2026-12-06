@@ -15,6 +15,9 @@ from PIL import Image, ImageTk
 from core.site_registry import load_sites, identify_site
 from core.scraper import SiteScraper
 from core.library import DATA_DIR, Library
+from core.library_audit import audit_library
+from core.library_repair import repair_selected_count_mismatches
+from core.library_backup import create_library_backup, list_library_backups, restore_library_backup
 from core.downloader import download_chapters
 from core.translator import translate_chapters
 
@@ -361,6 +364,10 @@ class NovelReaderApp(tk.Tk):
         ttk.Button(bar, text="Bölümleri Aç", command=self.show_selected_chapters).pack(side="left", padx=6)
         ttk.Button(bar, text="Son Okunanı Aç", command=self.open_novel_for_reading).pack(side="left", padx=6)
         ttk.Button(bar, text="Seçili romanı sil…", command=self.delete_selected_novel).pack(side="left", padx=6)
+        self.library_audit_btn = ttk.Button(bar, text="Kütüphaneyi denetle", command=self.start_library_audit)
+        self.library_audit_btn.pack(side="left", padx=6)
+        self.library_backup_btn = ttk.Button(bar, text="Yedekle / Geri yükle…", command=self.show_library_backup_manager)
+        self.library_backup_btn.pack(side="left", padx=6)
 
         translate_bar = ttk.Frame(self.novel_tab)
         translate_bar.pack(fill="x", pady=(0, 8))
@@ -387,6 +394,16 @@ class NovelReaderApp(tk.Tk):
         body.add(list_frame, weight=3)
         body.add(preview_frame, weight=2)
 
+        search_bar = ttk.Frame(list_frame)
+        search_bar.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 5))
+        ttk.Label(search_bar, text="Roman ara:").pack(side="left")
+        self.novel_search_var = tk.StringVar()
+        search_entry = ttk.Entry(search_bar, textvariable=self.novel_search_var, width=28)
+        search_entry.pack(side="left", padx=5)
+        search_entry.bind("<Return>", lambda _event: self.find_novel())
+        ttk.Button(search_bar, text="Sonraki eşleşme", command=self.find_novel).pack(side="left")
+        ttk.Button(search_bar, text="Temizle", command=lambda: self.novel_search_var.set("")).pack(side="left", padx=4)
+
         self.novel_tree = ttk.Treeview(list_frame, columns=("total", "downloaded", "translated", "author", "status", "site"), show="tree headings")
         self.novel_tree.heading("#0", text="Roman")
         self.novel_tree.heading("total", text="Sitedeki bölüm")
@@ -403,13 +420,13 @@ class NovelReaderApp(tk.Tk):
         self.novel_tree.column("author", width=130, minwidth=90, stretch=False)
         self.novel_tree.column("status", width=110, minwidth=90, anchor="center", stretch=False)
         self.novel_tree.column("site", width=105, minwidth=80, stretch=False)
-        self.novel_tree.grid(row=0, column=0, sticky="nsew")
+        self.novel_tree.grid(row=1, column=0, sticky="nsew")
         novel_y = ttk.Scrollbar(list_frame, orient="vertical", command=self.novel_tree.yview)
         novel_x = ttk.Scrollbar(list_frame, orient="horizontal", command=self.novel_tree.xview)
         self.novel_tree.configure(yscrollcommand=novel_y.set, xscrollcommand=novel_x.set)
-        novel_y.grid(row=0, column=1, sticky="ns")
-        novel_x.grid(row=1, column=0, sticky="ew")
-        list_frame.rowconfigure(0, weight=1)
+        novel_y.grid(row=1, column=1, sticky="ns")
+        novel_x.grid(row=2, column=0, sticky="ew")
+        list_frame.rowconfigure(1, weight=1)
         list_frame.columnconfigure(0, weight=1)
 
         total_row = ttk.Frame(preview_frame)
@@ -436,6 +453,217 @@ class NovelReaderApp(tk.Tk):
         self.preview_text.pack(side="left", fill="both", expand=True)
         self.novel_tree.bind("<<TreeviewSelect>>", lambda _e: self._select_novel())
         self.novel_tree.bind("<Double-1>", self.open_novel_for_reading)
+
+    def show_library_backup_manager(self):
+        """Open a dated backup list with explicit create and restore actions."""
+        window = tk.Toplevel(self)
+        window.title("Kütüphane yedekleri")
+        window.geometry("760x420")
+        self._backup_window = window
+        ttk.Label(window, text="Kayıt yedekleri küçüktür ve sık alınabilir. Roman içerikleri ayrı yedeklenir. Geri yükleme öncesinde aynı türden güvenlik yedeği alınır.").pack(anchor="w", padx=10, pady=(10, 6))
+        columns = ("type", "created", "size", "state")
+        tree = ttk.Treeview(window, columns=columns, show="tree headings", selectmode="browse")
+        tree.heading("#0", text="Yedek dosyası")
+        tree.heading("type", text="Tür")
+        tree.heading("created", text="Oluşturulma tarihi")
+        tree.heading("size", text="Boyut")
+        tree.heading("state", text="Durum")
+        tree.column("#0", width=250)
+        tree.column("type", width=110)
+        tree.column("created", width=210)
+        tree.column("size", width=90, anchor="e")
+        tree.column("state", width=150)
+        tree.pack(fill="both", expand=True, padx=10, pady=6)
+        self._backup_tree = tree
+        self._backup_items = {}
+        buttons = ttk.Frame(window)
+        buttons.pack(fill="x", padx=10, pady=(0, 10))
+        ttk.Button(buttons, text="Listeyi yenile", command=self.refresh_backup_list).pack(side="left")
+        ttk.Button(buttons, text="Kayıtları yedekle", command=lambda: self.start_library_backup("records")).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Roman içeriklerini yedekle", command=lambda: self.start_library_backup("content")).pack(side="left", padx=6)
+        self.library_restore_btn = ttk.Button(buttons, text="Seçili yedeği geri yükle", command=self.restore_selected_library_backup)
+        self.library_restore_btn.pack(side="left", padx=6)
+        self.refresh_backup_list()
+
+    def refresh_backup_list(self):
+        tree = getattr(self, "_backup_tree", None)
+        if not tree or not tree.winfo_exists():
+            return
+        tree.delete(*tree.get_children())
+        self._backup_items = {}
+        try:
+            backups = list_library_backups()
+        except Exception as exc:
+            messagebox.showerror("Yedek listesi", str(exc))
+            return
+        for item in backups:
+            status = "Manifest OK" if item["valid"] else "Bozuk: " + item["error"]
+            size = f"{item['size'] / (1024 * 1024):.2f} MB"
+            kind = "Kayıtlar" if item["backup_type"] == "records" else "Roman içerikleri"
+            iid = tree.insert("", "end", text=item["name"], values=(kind, item["created_at"], size, status))
+            self._backup_items[iid] = item
+
+    def _library_operation_blocked(self):
+        if self.download_running or self.translate_running:
+            messagebox.showwarning("İşlem devam ediyor",
+                "İndirme veya çeviri çalışırken kütüphane yedekleme/geri yükleme yapılmamalı. Önce işlemi tamamlayın veya durdurun.")
+            return True
+        if (getattr(self, "_library_backup_running", False) or getattr(self, "_library_restore_running", False)
+                or getattr(self, "_library_repair_running", False)):
+            messagebox.showwarning("Kütüphane işlemi devam ediyor",
+                "Yedekleme veya geri yükleme sürerken indirme/çeviri başlatılamaz. İşlemin tamamlanmasını bekleyin.")
+            return True
+        return False
+
+    def start_library_backup(self, backup_type="records"):
+        if self._library_operation_blocked():
+            return
+        if getattr(self, "_library_backup_running", False):
+            return
+        self._library_backup_running = True
+        self.library_backup_btn.configure(state="disabled")
+        self.status_var.set("Kütüphane yedekleniyor…")
+
+        def worker():
+            try:
+                self.events.put(("library_backup_done", create_library_backup(backup_type)))
+            except Exception as exc:
+                self.events.put(("library_backup_error", f"Yedek oluşturulamadı: {exc}"))
+            finally:
+                self._library_backup_running = False
+
+        threading.Thread(target=worker, daemon=True, name="NovelReader-Library-Backup").start()
+
+    def restore_selected_library_backup(self):
+        if self._library_operation_blocked():
+            return
+        tree = getattr(self, "_backup_tree", None)
+        selection = tree.selection() if tree and tree.winfo_exists() else ()
+        if not selection:
+            messagebox.showinfo("Yedek seçilmedi", "Önce listeden geri yüklenecek yedeği seçin.")
+            return
+        item = self._backup_items.get(selection[0])
+        if not item or not item["valid"]:
+            messagebox.showerror("Yedek kullanılamıyor", "Seçilen yedeğin manifest bilgisi geçersiz.")
+            return
+        if getattr(self, "_library_restore_running", False):
+            return
+        confirm = messagebox.askyesno("Geri yüklemeyi onayla",
+            f"Şu yedek kütüphaneye geri yüklenecek:\n\n{item['name']}\n{item['created_at']}\n\n"
+            "Mevcut kütüphane önce ayrı bir güvenlik yedeğine alınacak. Devam edilsin mi?")
+        if not confirm:
+            return
+        self._library_restore_running = True
+        self.library_restore_btn.configure(state="disabled")
+        self.library_backup_btn.configure(state="disabled")
+        self.status_var.set("Yedek doğrulanıyor ve kütüphane geri yükleniyor…")
+
+        def worker():
+            try:
+                self.events.put(("library_restore_done", restore_library_backup(item["path"])))
+            except Exception as exc:
+                self.events.put(("library_restore_error", f"Geri yükleme başarısız: {exc}"))
+            finally:
+                self._library_restore_running = False
+
+        threading.Thread(target=worker, daemon=True, name="NovelReader-Library-Restore").start()
+
+    def start_library_audit(self):
+        """Run the non-mutating library audit off the Tk main thread."""
+        if getattr(self, "_library_audit_running", False):
+            return
+        self._library_audit_running = True
+        self.library_audit_btn.configure(state="disabled")
+        self.status_var.set("Kütüphane denetleniyor…")
+
+        def worker():
+            try:
+                report = audit_library()
+                self.events.put(("library_audit_done", report))
+            except Exception as exc:
+                self.events.put(("library_audit_error", f"Kütüphane denetimi başarısız: {exc}"))
+            finally:
+                self._library_audit_running = False
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_library_audit_report(self, report):
+        window = tk.Toplevel(self)
+        window.title("Kütüphane denetim raporu")
+        window.geometry("900x600")
+        summary = (
+            f"Denetlenen roman: {report['novels_checked']}    "
+            f"Bulunan sorun: {report['issue_count']}\n"
+            "Denetim salt okunurdur. Yalnızca seçilen sayaçlar ve doğrulanmış indirme işaretleri onarılabilir.\n"
+            "Eksik dosya, sahipsiz dosya ve belirsiz kayıtlar otomatik değiştirilmez."
+        )
+        ttk.Label(window, text=summary, justify="left", wraplength=860).pack(
+            anchor="w", padx=10, pady=10)
+        columns = ("folder", "detail", "path")
+        tree = ttk.Treeview(window, columns=columns, show="tree headings", selectmode="extended")
+        tree.heading("#0", text="Sorun")
+        tree.heading("folder", text="Roman")
+        tree.heading("detail", text="Açıklama")
+        tree.heading("path", text="Dosya")
+        tree.column("#0", width=205, stretch=False)
+        tree.column("folder", width=150, stretch=False)
+        tree.column("detail", width=330)
+        tree.column("path", width=210)
+        tree.pack(fill="both", expand=True, padx=10, pady=(0, 8))
+        self._audit_issue_items = {}
+        for index, issue in enumerate(report["issues"]):
+            iid = f"issue_{index}"
+            detail = issue.get("detail", "")
+            if issue.get("field") in ("downloaded_chapter_count", "translated_chapter_count"):
+                detail = f"{issue['field']}: kayıt={issue.get('saved')}, hesaplanan={issue.get('actual')}"
+            elif issue.get("code") == "FILE_WITHOUT_DOWNLOADED_FLAG":
+                detail = "Dosya mevcut ve dolu; indirilmiş işareti kapalı"
+            tree.insert("", "end", iid=iid, text=issue["code"],
+                        values=(issue.get("folder", ""), detail, issue.get("path", "")))
+            self._audit_issue_items[iid] = issue
+        self._audit_issue_tree = tree
+        buttons = ttk.Frame(window)
+        buttons.pack(fill="x", padx=10, pady=(0, 10))
+        ttk.Button(buttons, text="Seçili güvenli sorunları onar",
+                   command=self.start_selected_library_repairs).pack(side="left")
+        ttk.Button(buttons, text="Kapat", command=window.destroy).pack(side="right")
+
+    def start_selected_library_repairs(self):
+        if self._library_operation_blocked():
+            return
+        tree = getattr(self, "_audit_issue_tree", None)
+        selection = tree.selection() if tree and tree.winfo_exists() else ()
+        selected = [self._audit_issue_items[iid] for iid in selection
+                    if iid in self._audit_issue_items
+                    and self._audit_issue_items[iid].get("code") in
+                    ("COUNT_MISMATCH_METADATA", "COUNT_MISMATCH_INDEX", "FILE_WITHOUT_DOWNLOADED_FLAG")]
+        if not selected:
+            messagebox.showinfo("Onarılabilir sorun seçilmedi",
+                "Sayaç uyuşmazlıklarını veya dosyası mevcut olduğu hâlde indirilmiş işareti kapalı olan bölümleri seçin.")
+            return
+        lines = [
+            (f"{item['folder']} — {item['field']}: {item.get('saved')} → {item.get('actual')}"
+             if item.get("field") else
+             f"{item['folder']} — {item.get('chapter')}: dosya mevcut, indirildi işareti açılacak")
+            for item in selected]
+        if not messagebox.askyesno("Sayaç onarımını onayla",
+                "Yalnızca seçtiğiniz sayaç alanları ve doğrulanmış indirme işaretleri değiştirilecek.\n"
+                "Sayaçlar eşitlenecek; işlemden önce küçük bir kayıt güvenlik yedeği alınacak.\n\n"
+                + "\n".join(lines) + "\n\nDevam edilsin mi?"):
+            return
+        if getattr(self, "_library_repair_running", False):
+            return
+        self._library_repair_running = True
+        self.status_var.set("Seçilen sayaç uyuşmazlıkları onarılıyor…")
+        def worker():
+            try:
+                result = repair_selected_count_mismatches(selected)
+                self.events.put(("library_repair_done", result))
+            except Exception as exc:
+                self.events.put(("library_repair_error", f"Onarım başarısız: {exc}"))
+            finally:
+                self._library_repair_running = False
+        threading.Thread(target=worker, daemon=True, name="NovelReader-Library-Repair").start()
 
     def _build_chapter_tab(self):
         bar = ttk.Frame(self.chapter_tab)
@@ -850,17 +1078,15 @@ class NovelReaderApp(tk.Tk):
     def refresh_novels(self):
         selected_novel = self.novel_tree.selection()[0] if self.novel_tree.selection() else self.active_folder
         selected_download = self.download_tree.selection()[0] if self.download_tree.selection() else self.active_folder
-        # Normalize legacy chapter records before showing summary counts. This repairs
-        # stale doubled counts as soon as the library is refreshed, not only after
-        # the user opens an individual novel's Chapters tab.
-        for entry in self.library.list_novels():
-            folder_name = entry.get("folder")
-            if folder_name:
-                try:
-                    self.library.get_chapters(folder_name)
-                except Exception as exc:
-                    self._write_log(f"[UYARI] {entry.get('title', folder_name)} kayıtları yenilenemedi: {exc}")
+        # Read the compact index only. Loading every novel's chapters.json here caused
+        # O(total chapters) disk I/O and rewrote metadata/index files on each refresh.
+        # Legacy records are normalized lazily when the user opens that novel.
         novels = self.library.list_novels()
+        self._novel_search_index = {
+            str(item.get("folder") or ""): " ".join(str(item.get(key) or "") for key in
+                ("title", "author", "site_name", "site_id", "folder")).casefold()
+            for item in novels
+        }
         for tree in (self.novel_tree, self.download_tree):
             for item in tree.get_children():
                 tree.delete(item)
@@ -883,6 +1109,48 @@ class NovelReaderApp(tk.Tk):
             self.download_tree.focus(selected_download)
         self.status_var.set(f"Kütüphane: {len(novels)} roman")
 
+    def _refresh_novel_row(self, folder):
+        """Refresh one visible row from the compact index after lazy chapter migration."""
+        novel = next((item for item in self.library.list_novels()
+                      if item.get("folder") == folder), None)
+        if not novel:
+            return
+        total = novel.get("site_chapter_count", 0)
+        downloaded = novel.get("downloaded_chapter_count", 0)
+        translated = novel.get("translated_chapter_count", 0)
+        status_labels = {"completed": "Tamamlandı", "ongoing": "Devam ediyor",
+                         "hiatus": "Ara verdi", "dropped": "Bırakıldı",
+                         "unknown": "Bilinmiyor"}
+        status = status_labels.get(novel.get("publication_status", "unknown"), "Bilinmiyor")
+        site = novel.get("site_name") or novel.get("site_id", "")
+        if self.novel_tree.exists(folder):
+            self.novel_tree.item(folder, values=(total, downloaded, translated,
+                novel.get("author", ""), status, site))
+        if self.download_tree.exists(folder):
+            self.download_tree.item(folder, values=(site, total, downloaded, status))
+        self._novel_search_index[folder] = " ".join(str(novel.get(key) or "") for key in
+            ("title", "author", "site_name", "site_id", "folder")).casefold()
+
+    def find_novel(self):
+        """Find and select the next novel matching title, author, site or folder."""
+        query = self.novel_search_var.get().strip().casefold()
+        if not query:
+            return
+        items = list(self.novel_tree.get_children())
+        if not items:
+            return
+        current = self.novel_tree.selection()
+        start = items.index(current[0]) + 1 if current and current[0] in items else 0
+        ordered = items[start:] + items[:start]
+        match = next((folder for folder in ordered
+                      if query in self._novel_search_index.get(folder, "")), None)
+        if match is None:
+            messagebox.showinfo("Roman bulunamadı", f"'{self.novel_search_var.get()}' için eşleşme bulunamadı.")
+            return
+        self.novel_tree.selection_set(match)
+        self.novel_tree.focus(match)
+        self.novel_tree.see(match)
+
     def _selected_folder(self):
         if self.tabs.select() == str(self.download_tab):
             selection = self.download_tree.selection()
@@ -901,6 +1169,7 @@ class NovelReaderApp(tk.Tk):
         metadata = self.library.get_metadata(folder)
         self.active_site = next((s for s in self.sites if s["id"] == metadata.get("site_id")), None)
         self.active_chapters = self.library.get_chapters(folder)
+        self._refresh_novel_row(folder)
         self._populate_chapters()
         self._restore_current_chapter_selection()
         self._update_novel_preview(metadata, folder)
@@ -916,6 +1185,7 @@ class NovelReaderApp(tk.Tk):
         metadata = self.library.get_metadata(folder)
         self.active_site = next((s for s in self.sites if s["id"] == metadata.get("site_id")), None)
         self.active_chapters = self.library.get_chapters(folder)
+        self._refresh_novel_row(folder)
         self._populate_chapters()
         self._restore_current_chapter_selection()
         self._update_novel_preview(metadata, folder)
@@ -1103,6 +1373,7 @@ class NovelReaderApp(tk.Tk):
         # Always reload from disk so the chapter list cannot remain stale after
         # a download/refresh or when switching between novels.
         self.active_chapters = self.library.get_chapters(folder)
+        self._refresh_novel_row(folder)
         self._populate_chapters()
         self.tabs.select(self.chapter_tab)
 
@@ -1115,6 +1386,7 @@ class NovelReaderApp(tk.Tk):
         self.active_folder = folder
         self._select_novel()
         self.active_chapters = self.library.get_chapters(folder)
+        self._refresh_novel_row(folder)
         self._populate_chapters()
         if not self.active_chapters:
             messagebox.showinfo("Bölüm bulunamadı", "Bu roman için bölüm kaydı bulunamadı. Roman bilgilerini yenilemeyi deneyin.")
@@ -1365,6 +1637,8 @@ class NovelReaderApp(tk.Tk):
         if self.download_running:
             messagebox.showinfo("İndirme sürüyor", "Bir indirme görevi zaten çalışıyor. Önce onu bitirin veya durdurun.")
             return
+        if self._library_operation_blocked():
+            return
         try:
             limit = self._parse_limit(self.download_limit_var.get(), "İndirme miktarı")
         except ValueError as exc:
@@ -1408,6 +1682,8 @@ class NovelReaderApp(tk.Tk):
             messagebox.showinfo("Roman seçilmedi", "Çeviri için Novel List içinden bir roman seçin."); return
         if self.translate_running:
             messagebox.showinfo("Çeviri sürüyor", "Bir çeviri görevi zaten çalışıyor. Önce onu bitirin veya durdurun."); return
+        if self._library_operation_blocked():
+            return
         try:
             limit = self._parse_limit(self.translate_limit_var.get(), "Çeviri miktarı")
         except ValueError as exc:
@@ -1474,6 +1750,8 @@ class NovelReaderApp(tk.Tk):
         threading.Thread(target=worker, daemon=True, name="NovelReader-Translate").start()
 
     def translate_missing(self):
+        if self._library_operation_blocked():
+            return
         """Retry only older chapters marked failed or served as original fallback."""
         folder = self._selected_novel_for_translation()
         if not folder:
@@ -1543,7 +1821,59 @@ class NovelReaderApp(tk.Tk):
         try:
             while True:
                 event, payload = self.events.get_nowait()
-                if event == "error":
+                if event == "library_audit_done":
+                    self.library_audit_btn.configure(state="normal")
+                    report = payload
+                    self.status_var.set(f"Kütüphane denetimi tamamlandı: {report['issue_count']} sorun")
+                    self._show_library_audit_report(report)
+                elif event == "library_audit_error":
+                    self.library_audit_btn.configure(state="normal")
+                    self.status_var.set("Kütüphane denetimi başarısız")
+                    messagebox.showerror("Kütüphane denetimi", payload)
+                elif event == "library_repair_done":
+                    self.status_var.set(f"Kütüphane onarımı tamamlandı: {payload['repaired']} değişiklik")
+                    self.refresh_novels()
+                    messagebox.showinfo("Onarım tamamlandı",
+                        f"{payload['repaired']} değişiklik uygulandı.\n\n"
+                        f"Güvenlik yedeği:\n{payload['safety_backup']}\n\n"
+                        f"İşlem geçmişi:\n{payload['history_file']}")
+                    if getattr(self, "_audit_issue_tree", None) and self._audit_issue_tree.winfo_exists():
+                        self._audit_issue_tree.winfo_toplevel().destroy()
+                elif event == "library_repair_error":
+                    self.status_var.set("Kütüphane onarımı başarısız")
+                    messagebox.showerror("Kütüphane onarımı", payload)
+                elif event == "library_backup_done":
+                    self.library_backup_btn.configure(state="normal")
+                    self.status_var.set("Kütüphane yedeği oluşturuldu")
+                    messagebox.showinfo("Kütüphane yedeği", f"Yedek oluşturuldu:\n{payload['path']}")
+                    if getattr(self, "_backup_window", None) and self._backup_window.winfo_exists():
+                        self.refresh_backup_list()
+                elif event == "library_backup_error":
+                    self.library_backup_btn.configure(state="normal")
+                    self.status_var.set("Kütüphane yedeklemesi başarısız")
+                    messagebox.showerror("Kütüphane yedeği", payload)
+                elif event == "library_restore_done":
+                    if getattr(self, "library_restore_btn", None) and self.library_restore_btn.winfo_exists():
+                        self.library_restore_btn.configure(state="normal")
+                    self.library_backup_btn.configure(state="normal")
+                    self.active_folder = None
+                    self.active_site = None
+                    self.active_chapters = []
+                    self.current_reading_key = None
+                    self.current_reading_folder = None
+                    self.refresh_novels()
+                    self.status_var.set("Kütüphane seçilen yedekten geri yüklendi")
+                    messagebox.showinfo("Geri yükleme tamamlandı",
+                        f"Seçilen yedek geri yüklendi.\n\nGeri yükleme öncesi güvenlik yedeği:\n{payload['safety_backup']}")
+                    if getattr(self, "_backup_window", None) and self._backup_window.winfo_exists():
+                        self.refresh_backup_list()
+                elif event == "library_restore_error":
+                    if getattr(self, "library_restore_btn", None) and self.library_restore_btn.winfo_exists():
+                        self.library_restore_btn.configure(state="normal")
+                    self.library_backup_btn.configure(state="normal")
+                    self.status_var.set("Kütüphane geri yüklemesi başarısız")
+                    messagebox.showerror("Kütüphane geri yükleme", payload)
+                elif event == "error":
                     self.add_btn.configure(state="normal")
                     self.status_var.set("İşlem başarısız")
                     self._write_log("[HATA] " + payload)
