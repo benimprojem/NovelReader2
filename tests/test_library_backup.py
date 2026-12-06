@@ -20,6 +20,7 @@ class LibraryBackupTests(unittest.TestCase):
         self.index.write_text(json.dumps({"novels": [{"folder": "one"}]}), encoding="utf-8")
         (self.novels / "one").mkdir()
         (self.novels / "one" / "metadata.json").write_text('{"title":"Original"}', encoding="utf-8")
+        (self.novels / "one" / "chapter_1.txt").write_text("Original chapter text", encoding="utf-8")
         self.patches = [
             patch.object(backup_module, "DATA_DIR", self.data),
             patch.object(backup_module, "NOVELS_DIR", self.novels),
@@ -52,6 +53,30 @@ class LibraryBackupTests(unittest.TestCase):
         self.assertTrue(Path(result["safety_backup"]).is_file())
         self.assertEqual(len(backup_module.list_library_backups()), 3)
 
+    def test_record_and_content_backups_are_separate_and_restore_only_their_scope(self):
+        records = backup_module.create_library_backup("records")
+        with zipfile.ZipFile(records["path"], "r") as archive:
+            names = set(archive.namelist())
+        self.assertIn("library.json", names)
+        self.assertIn("novels/one/metadata.json", names)
+        self.assertNotIn("novels/one/chapter_1.txt", names)
+
+        contents = backup_module.create_library_backup("content")
+        with zipfile.ZipFile(contents["path"], "r") as archive:
+            names = set(archive.namelist())
+        self.assertIn("novels/one/chapter_1.txt", names)
+        self.assertNotIn("novels/one/metadata.json", names)
+        self.assertNotIn("library.json", names)
+
+        (self.novels / "one" / "chapter_1.txt").write_text("Changed chapter text", encoding="utf-8")
+        (self.novels / "one" / "metadata.json").write_text('{"title":"Changed metadata"}', encoding="utf-8")
+        backup_module.restore_library_backup(contents["path"])
+        self.assertEqual((self.novels / "one" / "chapter_1.txt").read_text(encoding="utf-8"), "Original chapter text")
+        self.assertEqual(json.loads((self.novels / "one" / "metadata.json").read_text(encoding="utf-8"))["title"], "Changed metadata")
+
+        backup_module.restore_library_backup(records["path"])
+        self.assertEqual(json.loads((self.novels / "one" / "metadata.json").read_text(encoding="utf-8"))["title"], "Original")
+        self.assertEqual((self.novels / "one" / "chapter_1.txt").read_text(encoding="utf-8"), "Original chapter text")
     def test_corrupt_archive_is_rejected_before_live_data_changes(self):
         backup = backup_module.create_library_backup()
         with zipfile.ZipFile(backup["path"], "a") as archive:
