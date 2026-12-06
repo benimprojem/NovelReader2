@@ -478,6 +478,20 @@ NovelReader2/
 
 Gerçek dosya içeriği ve klasörler sürüme göre değişebilir.
 
+### Kütüphane yedeği oluşturma ve geri yükleme
+
+Novel List sekmesindeki **Yedekle / Geri yükle…** düğmesini kullanın.
+
+- **Yeni yedek oluştur** her seferinde yeni, tarih-saatli bir ZIP dosyası oluşturur.
+- Yedekler `data/backups/` klasöründe tutulur; roman kayıtları ve `novels/` altındaki dosyalar kapsanır.
+- Yedek listesinde tarih, boyut ve manifest durumu gösterilir. Tam dosya bütünlüğü kontrolü geri yükleme sırasında yapılır.
+- Geri yüklemek için listeden bir yedek seçin ve **Seçili yedeği geri yükle** düğmesine basın.
+- Geri yükleme öncesinde mevcut kütüphane otomatik olarak yeni bir güvenlik yedeğine alınır.
+- Yedek bozuksa veya içeriği doğrulanamıyorsa geri yükleme başlatılmaz.
+- İndirme veya çeviri sürerken yedekleme/geri yükleme başlatılamaz; önce çalışan işlemi tamamlayın veya durdurun.
+
+Yedekler görünüm ve pencere ayarlarını içermez. Yedek dosyalarını elle düzenlemeyin. Önemli arşivleri uygulama klasöründen ayrı bir diske de kopyalamak önerilir.
+
 ### Veri kaybını önlemek için
 
 - Uygulamayı güncellemeden önce `data/` klasörünü yedekleyin.
@@ -589,7 +603,7 @@ Aşağıdaki maddeler geliştirme fikirleri ve olası sonraki adımlardır; mevc
 
 ### Kütüphane ve veri yönetimi
 
-Bu alanın önceliği, kütüphane kayıtlarının gerçek dosyalarla tutarlı kalması ve veri kaybının önlenmesidir. Aşağıdaki işler geliştirme planına eklenmiştir; tamamlanmış özellikler değildir.
+Bu alanın önceliği, kütüphane kayıtlarının gerçek dosyalarla tutarlı kalması ve veri kaybının önlenmesidir. Maddeler geliştirme planını ve mevcut teslimat durumunu birlikte gösterir.
 
 #### LIB-001 — Kütüphane ve bölüm bütünlüğü denetimi
 
@@ -632,11 +646,12 @@ Bu alanın önceliği, kütüphane kayıtlarının gerçek dosyalarla tutarlı k
 
 #### LIB-005 — Yedekleme ve geri yükleme
 
-- Roman metadata, bölüm kayıtları, orijinal dosyalar, çeviriler ve gerekli kullanıcı ayarları için tutarlı yedek oluşturmak.
-- Yedek kapsamını ve oluşturulma zamanını belirtmek; büyük arşivler için işlem ilerlemesini göstermek.
-- Yedek dosyasının bütünlüğünü doğrulamak.
-- Geri yükleme öncesinde mevcut verileri korumak ve hedef kütüphane içeriğini kullanıcıya göstermek.
-- Hatalı veya eksik yedekten geri yüklemeyi engellemek ya da açık uyarıyla durdurmak.
+- Roman metadata, bölüm kayıtları, orijinal dosyalar ve çevirileri içeren kütüphane verisi için tarih-saatli, ayrı bir yedek oluşturmak.
+- Yedek kapsamını ve oluşturulma zamanını belirtmek; yedekleri listeleyip kullanıcıya seçim yaptırmak.
+- Dosya boyutu ve SHA-256 özetleriyle yedek bütünlüğünü doğrulamak; güvenli olmayan arşiv yollarını reddetmek.
+- Geri yükleme öncesinde mevcut kütüphaneyi otomatik güvenlik yedeğine almak.
+- Yedeği geçici alana açıp doğruladıktan sonra kütüphaneyi devreye almak; işlem hatasında eski veriyi geri almak.
+- Görünüm ve pencere ayarlarını kütüphane yedeğine dahil etmemek.
 
 **Kabul ölçütü:** Yedek doğrulanabilir; geri yükleme sırasında mevcut kütüphane yanlışlıkla üzerine yazılmaz ve işlem sonucu raporlanır.
 
@@ -650,11 +665,13 @@ Bu alanın önceliği, kütüphane kayıtlarının gerçek dosyalarla tutarlı k
 
 **Kabul ölçütü:** Büyük kütüphanelerde arama ve listeleme arayüzü kullanılabilir kalır; filtreleme bölüm kimliklerini veya okuma konumunu değiştirmez.
 
-**İlk uygulama adımı:** `core/library_audit.py` içinde salt okunur bir kütüphane denetimi ve Novel List sekmesinde **Kütüphaneyi denetle** düğmesi eklendi. Denetim; eksik/bozuk metadata ve bölüm kayıtlarını, eksik/boş dosyaları, dosya-kayıt eşleşmelerini, yetkisiz dosya yollarını, sahipsiz bölüm/çeviri dosyalarını ve metadata/index sayaç uyuşmazlıklarını raporlar. Denetim arka planda çalışır ve mevcut dosyaları değiştirmez. İlk regresyon testleri `tests/test_library_audit.py` içine eklendi.
+**İlk uygulama adımı:** `core/library_audit.py` içinde salt okunur kütüphane denetimi ve Novel List sekmesinde **Kütüphaneyi denetle** düğmesi eklendi. Denetim; eksik/bozuk metadata ve bölüm kayıtlarını, eksik/boş dosyaları, dosya-kayıt eşleşmelerini, yetkisiz dosya yollarını, sahipsiz bölüm/çeviri dosyalarını ve metadata/index sayaç uyuşmazlıklarını raporlar. Denetim arka planda çalışır ve mevcut dosyaları değiştirmez. Regresyon testleri `tests/test_library_audit.py` içindedir.
 
-Bu ilk teslimat LIB-001, LIB-002 ve LIB-004 için denetim/raporlama temelidir; onarım, yedekleme/geri yükleme ve büyük kütüphane optimizasyonu henüz uygulanmış değildir.
+**LIB-005 ilk teslimatı:** `core/library_backup.py` ve Novel List sekmesindeki **Yedekle / Geri yükle…** arayüzü eklendi. Yedekler `data/backups/` altında tarih-saatli ZIP dosyaları olarak saklanır; önceki yedeklerin üzerine yazılmaz. Liste üzerinden yedek seçilebilir. Geri yükleme SHA-256 ve arşiv yolu kontrollerinden geçer, önce mevcut kütüphaneyi güvenlik yedeğine alır, geçici alanda doğrulama yapar ve işlem hatasında eski veriyi geri koymayı dener. İndirme/çeviri çalışırken yedekleme ve geri yükleme engellenir. Görünüm/pencere ayarları bu yedeğin kapsamına girmez. Testler `tests/test_library_backup.py` içine eklendi.
 
-**Önerilen uygulama sırası:** LIB-001 → LIB-002 → LIB-004 → LIB-003 → LIB-005 → LIB-006. Önce güvenilir denetim ve sayaç doğrulaması yapılmalı; onarım, yedekleme ve performans çalışmaları bu doğrulanmış temel üzerine kurulmalıdır.
+Bu dalda LIB-001/002/004 için denetim temeli ve LIB-005 için ilk yedekleme/geri yükleme akışı uygulanmıştır. LIB-003 güvenli onarım ve LIB-006 büyük kütüphane optimizasyonu henüz tamamlanmamıştır. Testler CI veya yerel ortamda çalıştırılmalıdır; başarı durumu doğrulanmadan tamamlandı kabul edilmemelidir.
+
+**Önerilen uygulama sırası:** LIB-001 → LIB-002 → LIB-004 → LIB-005 → LIB-003 → LIB-006. Güvenli onarıma başlamadan önce tarih-saatli yedekleme ve geri yükleme altyapısının hazır olması veri kaybı riskini azaltır.
 
 ### Okuma deneyimi
 
