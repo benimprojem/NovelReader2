@@ -126,7 +126,7 @@ def _read_manifest(archive):
     return manifest
 
 
-def _validate_member_name(name):
+def _validate_member_name(name, backup_type):
     if not isinstance(name, str) or not name or "\\" in name:
         raise ValueError("Yedekte geçersiz dosya yolu bulundu.")
     raw_parts = name.split("/")
@@ -135,6 +135,11 @@ def _validate_member_name(name):
         raise ValueError(f"Yedekte güvenli olmayan yol bulundu: {name}")
     if name != "library.json" and not name.startswith("novels/"):
         raise ValueError(f"Yedekte izin verilmeyen veri bulundu: {name}")
+    if backup_type == "records":
+        if name != "library.json" and PurePosixPath(name).name not in ("metadata.json", "chapters.json"):
+            raise ValueError(f"Kayıt yedeğinde roman içeriği bulunamaz: {name}")
+    elif name == "library.json" or PurePosixPath(name).name in ("metadata.json", "chapters.json"):
+        raise ValueError(f"Roman içerik yedeğinde kayıt dosyası bulunamaz: {name}")
     return name
 
 
@@ -163,7 +168,7 @@ def _validated_archive(archive_path):
         for row in rows:
             if not isinstance(row, dict):
                 raise ValueError("Manifest dosya kaydı geçersiz.")
-            name = _validate_member_name(row.get("path"))
+            name = _validate_member_name(row.get("path"), manifest["backup_type"])
             if name in expected:
                 raise ValueError(f"Manifest içinde yinelenen yol: {name}")
             if not isinstance(row.get("size"), int) or row["size"] < 0:
@@ -180,7 +185,7 @@ def _validated_archive(archive_path):
             all_names.add(info.filename)
             if info.filename == MANIFEST_NAME:
                 continue
-            name = _validate_member_name(info.filename)
+            name = _validate_member_name(info.filename, manifest["backup_type"])
             # Reject symlinks and directory entries; only regular files are expected.
             mode = (info.external_attr >> 16) & 0o170000
             if mode == 0o120000 or info.is_dir():
