@@ -100,8 +100,11 @@ Bu sekmede:
 - Bölüm sayısı girildikten hemen sonra indirme başlatılabilir veya durdurulabilir.
 - İndirme günlüğü ve işlem durumu izlenir.
 - Roman listesi yenilenir.
+- WebNovel hesabı gerektiren bölümler için ayrı Chrome oturumunda giriş yapılabilir. **Giriş penceresini aç** düğmesine basın, açılan Chrome penceresinde WebNovel hesabınıza giriş yapın ve ardından **Girişi tamamla / kaydet** düğmesine basın. Oturum çerezleri işletim sisteminin güvenli kimlik bilgisi deposunda saklanır; sonraki WebNovel indirmelerinde otomatik kullanılır.
 
 Bölüm sayısı alanında `0` kullanılması, mevcut eksik bölümlerin tamamının indirilmesini ifade eder.
+
+WebNovel giriş penceresi uygulamaya özel ayrı bir Chrome profili kullanır; normal Chrome profiliniz ve kayıtlı şifreleriniz okunmaz. Oturum süresi dolarsa aynı işlemi tekrarlayarak yeniden giriş yapın.
 
 ### 2. Novel List
 
@@ -310,7 +313,7 @@ Uygulama, sitenin yapılandırmasına göre romanın başlangıç bölümünü b
 
 `0`, indirilmiş ve henüz çevrilmemiş tüm uygun bölümleri işlemeye çalışır.
 
-İndirme ve çeviri ayrı işlemler olduğundan, bir romanın çevirisi devam ederken başka bir romanın indirilmesi mümkündür.
+İndirme ve çeviri ayrı işlemlerdir. Bir romanın çevirisi devam ederken başka bir roman indirilebilir. Reader da kendi roman ve bölüm bağlamını ayrı tuttuğu için bir romanı okurken başka bir roman indirilebilir ve üçüncü bir roman çevrilebilir. Downloads veya Novel List içindeki seçimler açık olan okuma romanını değiştirmez.
 
 ### Başarısız çevirileri yeniden denemek
 
@@ -561,6 +564,8 @@ py -m pip install -r requirements.txt
 ### İndirme erken duruyor
 
 İndirme günlüğünü kontrol edin. Sonraki bölüm bağlantısı bulunamamış, site erişimi engellenmiş veya bölüm zinciri değişmiş olabilir. Uygulamanın gördüğü bölüm sayısı, sitenin bildirdiği toplam sayıdan düşük olabilir.
+
+WebNovel indirmesi oturum açma isteyen bir bölümde durursa Downloads sekmesindeki **Giriş penceresini aç** düğmesini kullanın. Ayrı Chrome penceresinde hesabınıza giriş yaptıktan sonra **Girişi tamamla / kaydet** düğmesine basın ve indirmeyi yeniden başlatın. Uygulama, kaldığı yerden devam eder.
 
 ### Çeviri çalışmıyor
 
