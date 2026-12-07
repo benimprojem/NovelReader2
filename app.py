@@ -47,9 +47,16 @@ class NovelReaderApp(tk.Tk):
         self._last_search_query = None
         self.active_site = None
         self.active_chapters = []
+        # The reader owns a separate novel/chapter context. List selections and
+        # background download/translation tasks must never retarget an open reader.
+        self.reader_folder = None
+        self.reader_site = None
+        self.reader_chapters = []
         self.current_reading_key = None
         self.current_reading_folder = None
         self.events = queue.Queue()
+        self.webnovel_login_complete_event = threading.Event()
+        self.webnovel_login_running = False
         self.download_stop_event = threading.Event()
         self.translate_stop_event = threading.Event()
         self.download_running = False
@@ -345,6 +352,12 @@ class NovelReaderApp(tk.Tk):
         self.download_progress_var = tk.StringVar(value="İndirme: hazır")
         ttk.Label(actions, textvariable=self.download_progress_var).pack(side="left", padx=6)
         ttk.Button(actions, text="Listeyi yenile", command=self.refresh_novels).pack(side="left")
+        self.webnovel_login_btn = ttk.Button(actions, text="WebNovel girişini aç", command=self.open_webnovel_login)
+        self.webnovel_login_btn.pack(side="left", padx=(10, 4))
+        self.webnovel_save_login_btn = ttk.Button(
+            actions, text="Girişi tamamla / kaydet",
+            command=self.webnovel_login_complete_event.set, state="disabled")
+        self.webnovel_save_login_btn.pack(side="left", padx=4)
 
         split = ttk.Panedwindow(self.download_tab, orient="vertical")
         split.pack(fill="both", expand=True)
@@ -948,7 +961,7 @@ class NovelReaderApp(tk.Tk):
             fraction = float(self.reader_text.yview()[0])
             if self.reader_window_text is not None and self.reader_window.winfo_exists():
                 fraction = float(self.reader_window_text.yview()[0])
-            chapter = next((c for c in self.active_chapters if self._chapter_identity(c) == self.current_reading_key), None)
+            chapter = next((c for c in self.reader_chapters if self._chapter_identity(c) == self.current_reading_key), None)
             if chapter:
                 self.library.save_reading_progress(self.current_reading_folder, chapter, scroll_fraction=fraction)
         except (OSError, tk.TclError, TypeError, ValueError, AttributeError) as exc:
@@ -1538,10 +1551,11 @@ class NovelReaderApp(tk.Tk):
             title = self._chapter_display_name(chapter, index, novel_title)
             self.chapter_tree.insert("", "end", iid=str(index), text=title, values=(state,))
 
-    def _chapter_display_name(self, chapter, index=None, novel_title=""):
+    def _chapter_display_name(self, chapter, index=None, novel_title="", site=None):
         """Build a display-only chapter title; never alter chapter identity or file paths."""
         source_url = str(chapter.get("source_url") or "")
-        if self.active_site and self.active_site.get("id") == "freewebnovel":
+        site = site if site is not None else self.active_site
+        if site and site.get("id") == "freewebnovel":
             match = re.search(r"/chapter-(\d+)(?:-[^/]+)?(?:\.html)?/?$", urlparse(source_url).path, flags=re.I)
             if match:
                 return f"Chapter {match.group(1)}"
@@ -1583,30 +1597,42 @@ class NovelReaderApp(tk.Tk):
             return
         self.read_chapter(chapter, remember=True)
 
-    def read_chapter(self, chapter, remember=True, force_translation=False, force_original=False, select_main_reader=True):
-        if self.current_reading_key is not None and self.current_reading_folder == self.active_folder:
+    def read_chapter(self, chapter, remember=True, force_translation=False, force_original=False,
+                     select_main_reader=True, folder=None):
+        folder = folder or self.active_folder
+        if not folder:
+            return
+        if self.current_reading_key is not None:
             self._save_reading_progress_position()
-        title = self._chapter_display_name(chapter)
+        self.reader_folder = folder
+        self.reader_chapters = self.library.get_chapters(folder)
+        metadata = self.library.get_metadata(folder)
+        self.reader_site = next((site for site in self.sites
+                                 if site.get("id") == metadata.get("site_id")), None)
+        chapter_key = self._chapter_identity(chapter)
+        chapter = next((item for item in self.reader_chapters
+                        if self._chapter_identity(item) == chapter_key), chapter)
+        title = self._chapter_display_name(chapter, site=self.reader_site)
         translated = bool(chapter.get("translated") and chapter.get("translated_file"))
         if force_translation and not translated:
             messagebox.showinfo("Çeviri yok", "Bu bölüm henüz Türkçeye çevrilmedi.")
             return
         # Prefer Turkish by default; the explicit original button bypasses translation.
         if translated and not force_original:
-            content = self.library.read_translation(self.active_folder, chapter)
+            content = self.library.read_translation(folder, chapter)
             display_title = title + " — Türkçe"
             self.reader_status_var.set("Türkçe çeviri gösteriliyor")
         else:
-            content = self.library.read_chapter(self.active_folder, chapter)
+            content = self.library.read_chapter(folder, chapter)
             display_title = title + (" — Orijinal" if force_original and translated else " — Kaynak metin (çeviri yok)")
             self.reader_status_var.set("Orijinal kaynak metin gösteriliyor" if force_original else "Bu bölümün Türkçe çevirisi henüz yok; kaynak metin gösteriliyor")
-        metadata_before = self.library.get_metadata(self.active_folder)
+        metadata_before = self.library.get_metadata(folder)
         same_last_chapter = (metadata_before.get("last_read_chapter_id") == chapter.get("chapter_id") or
                              metadata_before.get("last_read_source_url") == chapter.get("source_url"))
         saved_scroll = float(metadata_before.get("last_read_scroll", 0.0) or 0.0) if same_last_chapter else 0.0
         self.reader_title.set(display_title)
         self.current_reading_key = self._chapter_identity(chapter)
-        self.current_reading_folder = self.active_folder
+        self.current_reading_folder = folder
         self._reader_restore_in_progress = True
         self.reader_text.delete("1.0", "end")
         self.reader_text.insert("1.0", content)
@@ -1624,7 +1650,7 @@ class NovelReaderApp(tk.Tk):
         self.after_idle(restore_position)
         if remember:
             try:
-                self.library.save_reading_progress(self.active_folder, chapter)
+                self.library.save_reading_progress(folder, chapter)
             except Exception as exc:
                 self._write_log(f"[UYARI] Okuma konumu kaydedilemedi: {exc}")
         if select_main_reader:
@@ -1669,21 +1695,12 @@ class NovelReaderApp(tk.Tk):
             pass
 
     def _current_chapter_index(self):
-        if self.current_reading_key is not None and self.current_reading_folder == self.active_folder:
-            for i, chapter in enumerate(self.active_chapters):
-                if self._chapter_identity(chapter) == self.current_reading_key:
-                    return i
-            # The open chapter is no longer in the refreshed list. Never guess row 0.
+        if self.current_reading_key is None or self.current_reading_folder != self.reader_folder:
             return -1
-
-        title = self.reader_title.get()
-        for suffix in (" — Türkçe", " — Orijinal", " — Kaynak metin (çeviri yok)"):
-            if title.endswith(suffix):
-                title = title[:-len(suffix)]
-                break
-        for i, chapter in enumerate(self.active_chapters):
-            if self._chapter_display_name(chapter, i) == title:
+        for i, chapter in enumerate(self.reader_chapters):
+            if self._chapter_identity(chapter) == self.current_reading_key:
                 return i
+        # The open chapter is no longer in its own refreshed list. Never jump to row 0.
         return -1
 
     def _update_reader_navigation(self):
@@ -1691,7 +1708,7 @@ class NovelReaderApp(tk.Tk):
         if index < 0:
             prev_state = next_state = "disabled"
         else:
-            readable = [i for i, c in enumerate(self.active_chapters) if c.get("downloaded") or c.get("translated") or c.get("is_info_page")]
+            readable = [i for i, c in enumerate(self.reader_chapters) if c.get("downloaded") or c.get("translated") or c.get("is_info_page")]
             prev_state = "normal" if any(i < index for i in readable) else "disabled"
             next_state = "normal" if any(i > index for i in readable) else "disabled"
         self.prev_chapter_btn.configure(state=prev_state)
@@ -1710,22 +1727,26 @@ class NovelReaderApp(tk.Tk):
         return "break"
 
     def navigate_chapter(self, delta, from_popup=False):
-        if not self.active_chapters or not self.active_folder:
+        if not self.reader_chapters or not self.reader_folder:
             return
         current = self._current_chapter_index()
         if current < 0:
             return
-        candidates = [i for i, c in enumerate(self.active_chapters)
+        candidates = [i for i, c in enumerate(self.reader_chapters)
                       if c.get("downloaded") or c.get("translated") or c.get("is_info_page")]
         target = next((i for i in (candidates if delta > 0 else reversed(candidates))
                        if (i > current if delta > 0 else i < current)), None)
         if target is None:
             return
-        chapter = self.active_chapters[target]
-        self.chapter_tree.selection_set(str(target))
-        self.chapter_tree.focus(str(target))
-        self.chapter_tree.see(str(target))
-        self.read_chapter(chapter, remember=True, select_main_reader=not from_popup)
+        chapter = self.reader_chapters[target]
+        # The Chapters tree belongs to the currently selected novel, not necessarily
+        # the novel being read. Synchronize it only when both contexts are the same.
+        if self.active_folder == self.reader_folder:
+            self.chapter_tree.selection_set(str(target))
+            self.chapter_tree.focus(str(target))
+            self.chapter_tree.see(str(target))
+        self.read_chapter(chapter, remember=True, select_main_reader=not from_popup,
+                          folder=self.reader_folder)
 
     @staticmethod
     def _parse_limit(value, label):
@@ -1780,6 +1801,29 @@ class NovelReaderApp(tk.Tk):
             except Exception as exc:
                 self.events.put(("download_done", {"errors": [str(exc)], "folder": folder, "stopped": self.download_stop_event.is_set()}))
         threading.Thread(target=worker, daemon=True, name="NovelReader-Download").start()
+
+    def open_webnovel_login(self):
+        """Open a dedicated Chrome profile for WebNovel sign-in and cookie capture."""
+        if self.webnovel_login_running:
+            return
+        self.webnovel_login_complete_event.clear()
+        self.webnovel_login_running = True
+        self.webnovel_login_btn.configure(state="disabled")
+        self.webnovel_save_login_btn.configure(state="disabled")
+        self.status_var.set("WebNovel giriş penceresi açılıyor…")
+
+        def worker():
+            try:
+                from core.webnovel_auth import run_login_browser
+                run_login_browser(
+                    self.webnovel_login_complete_event,
+                    lambda: self.events.put(("webnovel_login_ready", None)),
+                )
+                self.events.put(("webnovel_login_done", {"ok": True}))
+            except Exception as exc:
+                self.events.put(("webnovel_login_done", {"ok": False, "error": str(exc)}))
+
+        threading.Thread(target=worker, daemon=True, name="NovelReader-WebNovel-Login").start()
 
     def _selected_novel_for_translation(self):
         selection = self.novel_tree.selection()
@@ -1982,6 +2026,19 @@ class NovelReaderApp(tk.Tk):
                     self.library_backup_btn.configure(state="normal")
                     self.status_var.set("Kütüphane geri yüklemesi başarısız")
                     messagebox.showerror("Kütüphane geri yükleme", payload)
+                elif event == "webnovel_login_ready":
+                    self.webnovel_save_login_btn.configure(state="normal")
+                    self.status_var.set("Chrome'da WebNovel hesabınıza giriş yapın; ardından 'Girişi tamamla / kaydet' düğmesine basın.")
+                elif event == "webnovel_login_done":
+                    self.webnovel_login_running = False
+                    self.webnovel_login_btn.configure(state="normal")
+                    self.webnovel_save_login_btn.configure(state="disabled")
+                    if payload.get("ok"):
+                        self.status_var.set("WebNovel oturumu kaydedildi. Yeni indirmeler bu oturumu kullanacak.")
+                        messagebox.showinfo("WebNovel oturumu", "Giriş bilgileri güvenli yerel tarayıcı profiline ve oturum çerezlerine kaydedildi.")
+                    else:
+                        self.status_var.set("WebNovel oturumu kaydedilemedi")
+                        messagebox.showerror("WebNovel giriş hatası", payload.get("error", "Bilinmeyen hata"))
                 elif event == "error":
                     self.add_btn.configure(state="normal")
                     self.status_var.set("İşlem başarısız")
