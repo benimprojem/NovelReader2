@@ -5,11 +5,13 @@ from core.adapters.webnovel import WebNovelAdapter
 
 
 class FakeResponse:
-    def __init__(self, payload):
+    def __init__(self, payload, status_code=200):
         self.payload = payload
+        self.status_code = status_code
 
     def raise_for_status(self):
-        return None
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
 
     def json(self):
         return self.payload
@@ -20,10 +22,11 @@ class FakeSession:
         self.payload = payload
         self.cookies = SimpleNamespace(get=lambda _key, _default="": "")
         self.calls = []
+        self.status_code = 200
 
     def get(self, url, **kwargs):
         self.calls.append((url, kwargs))
-        return FakeResponse(self.payload)
+        return FakeResponse(self.payload, self.status_code)
 
 
 class FakeScraper:
@@ -127,6 +130,14 @@ class WebNovelAdapterTests(unittest.TestCase):
             "https://www.webnovel.com/tr/book/example_33997830900387205",
         )
         self.assertTrue(result.endswith("_91352590196994455"))
+
+    def test_api_reports_login_required_for_forbidden_response(self):
+        self.scraper.session.status_code = 403
+        with self.assertRaisesRegex(ValueError, "oturum açılmasını"):
+            self.adapter._api_get(
+                "chapter_content", {"bookId": "1", "chapterId": "2"},
+                "https://www.webnovel.com/tr/book/example_1/chapter-1_2",
+            )
 
     def test_fetch_novel_keeps_entered_chapter_as_start(self):
         url = "https://www.webnovel.com/tr/book/example_33997830900387205/chapter-1_91352590196994454"
