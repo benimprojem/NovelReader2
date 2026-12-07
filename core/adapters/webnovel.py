@@ -208,7 +208,10 @@ class WebNovelAdapter:
                     "next_url": next_url,
                     "downloaded_at": datetime.now(timezone.utc).isoformat(),
                 }
-            api_error = ValueError("WebNovel API yanıtında kullanılabilir bölüm metni yok.")
+            api_error = ValueError(
+                "WebNovel API yanıtında kullanılabilir bölüm metni yok. "
+                "Bölüm oturum açma gerektiriyorsa Downloads sekmesinden WebNovel girişini tamamlayın."
+            )
         except Exception as exc:
             api_error = exc
 
@@ -229,10 +232,19 @@ class WebNovelAdapter:
             if not next_id or next_id == "0":
                 return ""
             return self._chapter_url(base_url, next_id, chapter.get("nextChapterName"))
-        except Exception:
+        except Exception as api_error:
             # Resume operations also need a fallback when the API is blocked.
-            html = self.scraper.fetch(chapter_url)
-            soup = BeautifulSoup(html, "html.parser")
-            return self.scraper._find_next_chapter_url(
-                soup, chapter_url, base_url, self.config.get("chapter_discovery", {})
-            )
+            try:
+                html = self.scraper.fetch(chapter_url)
+                soup = BeautifulSoup(html, "html.parser")
+                next_url = self.scraper._find_next_chapter_url(
+                    soup, chapter_url, base_url, self.config.get("chapter_discovery", {})
+                )
+            except Exception as html_error:
+                raise ValueError(
+                    f"WebNovel sonraki bölüm adresi API ve HTML üzerinden alınamadı. "
+                    f"API: {api_error}; HTML: {html_error}"
+                ) from api_error
+            if not next_url and "oturum" in str(api_error).casefold():
+                raise ValueError(str(api_error)) from api_error
+            return next_url
