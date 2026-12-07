@@ -1483,8 +1483,16 @@ class NovelReaderApp(tk.Tk):
             self.active_chapters = []
             for item in self.chapter_tree.get_children():
                 self.chapter_tree.delete(item)
+        if self.reader_folder == folder:
+            self.reader_folder = None
+            self.reader_site = None
+            self.reader_chapters = []
+            self.current_reading_key = None
+            self.current_reading_folder = None
             self.reader_title.set("Okumak için bir bölüm seçin")
             self.reader_text.delete("1.0", "end")
+            self._sync_reader_window()
+            self._update_reader_navigation()
         self.refresh_novels()
         self.preview_title.set("Soldan bir roman seçin")
         self.preview_text.configure(state="normal")
@@ -2022,6 +2030,12 @@ class NovelReaderApp(tk.Tk):
                     self.active_chapters = []
                     self.current_reading_key = None
                     self.current_reading_folder = None
+                    self.reader_folder = None
+                    self.reader_site = None
+                    self.reader_chapters = []
+                    self.reader_title.set("Okumak için bir bölüm seçin")
+                    self.reader_text.delete("1.0", "end")
+                    self._sync_reader_window()
                     self.refresh_novels()
                     self.status_var.set("Kütüphane seçilen yedekten geri yüklendi")
                     messagebox.showinfo("Geri yükleme tamamlandı",
