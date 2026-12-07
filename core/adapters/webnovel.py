@@ -47,7 +47,7 @@ class WebNovelAdapter:
             "Accept": "application/json, text/plain, */*",
         }
         response = self.session.get(url, params=params, headers=headers, timeout=self.scraper.timeout)
-        if response.status_code in (401, 403):
+        if getattr(response, "status_code", 200) in (401, 403):
             raise ValueError(
                 "WebNovel bu bölüm için oturum açılmasını istiyor. "
                 "Downloads sekmesinden 'Giriş penceresini aç' seçeneğiyle giriş yapıp oturumu kaydedin."
