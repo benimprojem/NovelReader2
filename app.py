@@ -352,12 +352,20 @@ class NovelReaderApp(tk.Tk):
         self.download_progress_var = tk.StringVar(value="İndirme: hazır")
         ttk.Label(actions, textvariable=self.download_progress_var).pack(side="left", padx=6)
         ttk.Button(actions, text="Listeyi yenile", command=self.refresh_novels).pack(side="left")
-        self.webnovel_login_btn = ttk.Button(actions, text="WebNovel girişini aç", command=self.open_webnovel_login)
-        self.webnovel_login_btn.pack(side="left", padx=(10, 4))
+        login_row = ttk.Frame(self.download_tab)
+        login_row.pack(fill="x", pady=(0, 8))
+        ttk.Label(login_row, text="WebNovel hesabı:").pack(side="left")
+        self.webnovel_login_btn = ttk.Button(
+            login_row, text="Giriş penceresini aç", command=self.open_webnovel_login)
+        self.webnovel_login_btn.pack(side="left", padx=(8, 4))
         self.webnovel_save_login_btn = ttk.Button(
-            actions, text="Girişi tamamla / kaydet",
+            login_row, text="Girişi tamamla / kaydet",
             command=self.webnovel_login_complete_event.set, state="disabled")
         self.webnovel_save_login_btn.pack(side="left", padx=4)
+        ttk.Label(
+            login_row,
+            text="Chrome'da giriş yapın; ardından oturumu kaydedin.",
+        ).pack(side="left", padx=8)
 
         split = ttk.Panedwindow(self.download_tab, orient="vertical")
         split.pack(fill="both", expand=True)
@@ -2083,6 +2091,9 @@ class NovelReaderApp(tk.Tk):
                     self.translate_missing_btn.configure(state="normal")
                     self.translate_stop_btn.configure(state="disabled")
                     self.translate_progress_var.set("Çeviri: durduruldu" if payload["stopped"] else "Çeviri: tamamlandı")
+                    if self.reader_folder == payload["folder"]:
+                        self.reader_chapters = self.library.get_chapters(payload["folder"])
+                        self._update_reader_navigation()
                     self.refresh_novels()
                     if self.active_folder == payload["folder"]:
                         self._select_novel()
@@ -2096,6 +2107,9 @@ class NovelReaderApp(tk.Tk):
                     self.download_btn.configure(state="normal")
                     self.download_stop_btn.configure(state="disabled")
                     self.download_progress_var.set("İndirme: durduruldu" if payload["stopped"] else "İndirme: tamamlandı")
+                    if self.reader_folder == payload["folder"]:
+                        self.reader_chapters = self.library.get_chapters(payload["folder"])
+                        self._update_reader_navigation()
                     self.refresh_novels()
                     if self.active_folder == payload["folder"]:
                         self._select_novel()
