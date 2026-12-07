@@ -36,6 +36,16 @@ class WebNovelAuthTests(unittest.TestCase):
         with patch.dict(sys.modules, {"keyring": FakeKeyring}):
             self.assertEqual(webnovel_auth.load_saved_cookies(), [])
 
+    def test_scraper_applies_saved_webnovel_cookies(self):
+        from core.scraper import SiteScraper
+        cookies = [{
+            "name": "_csrfToken", "value": "csrf-test",
+            "domain": ".webnovel.com", "path": "/",
+        }]
+        with patch.object(webnovel_auth, "load_saved_cookies", return_value=cookies):
+            scraper = SiteScraper({"id": "webnovel", "adapter": "webnovel"})
+        self.assertEqual(scraper.session.cookies.get("_csrfToken"), "csrf-test")
+
 
 if __name__ == "__main__":
     unittest.main()
