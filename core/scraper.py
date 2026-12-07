@@ -30,6 +30,20 @@ class SiteScraper:
             from .adapters.webnovel import WebNovelAdapter
             self._adapter = WebNovelAdapter(self)
         self.session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"})
+        if site_config.get("id") == "webnovel":
+            # Reuse the user's explicitly saved WebNovel browser session without
+            # storing passwords or coupling it to the user's normal Chrome profile.
+            try:
+                from .webnovel_auth import load_saved_cookies
+                for cookie in load_saved_cookies():
+                    self.session.cookies.set(
+                        cookie["name"], cookie["value"],
+                        domain=cookie.get("domain") or ".webnovel.com",
+                        path=cookie.get("path") or "/",
+                    )
+            except Exception:
+                # Public/free chapters must remain downloadable without sign-in.
+                pass
 
     def fetch(self, url):
         response = self.session.get(url, timeout=self.timeout)
