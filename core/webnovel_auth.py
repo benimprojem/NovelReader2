@@ -5,8 +5,7 @@ Chrome profile. Session cookies are stored in the operating system credential
 vault and are never written to the project files.
 """
 import json
-import threading
-from pathlib import Path
+import time
 
 from .library import DATA_DIR
 
@@ -26,8 +25,14 @@ def load_saved_cookies():
         cookies = json.loads(raw)
         if not isinstance(cookies, list):
             return []
-        return [item for item in cookies if isinstance(item, dict)
-                and item.get("name") and item.get("value")]
+        now = time.time()
+        return [
+            item for item in cookies
+            if isinstance(item, dict)
+            and item.get("name") and item.get("value")
+            and (not item.get("expires") or float(item.get("expires", 0)) < 0
+                 or float(item.get("expires", 0)) > now)
+        ]
     except Exception:
         # Missing credential backend or no prior sign-in: anonymous access remains
         # available for chapters that do not require an account.
