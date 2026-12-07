@@ -47,6 +47,11 @@ class WebNovelAdapter:
             "Accept": "application/json, text/plain, */*",
         }
         response = self.session.get(url, params=params, headers=headers, timeout=self.scraper.timeout)
+        if response.status_code in (401, 403):
+            raise ValueError(
+                "WebNovel bu bölüm için oturum açılmasını istiyor. "
+                "Downloads sekmesinden 'Giriş penceresini aç' seçeneğiyle giriş yapıp oturumu kaydedin."
+            )
         response.raise_for_status()
         try:
             payload = response.json()
@@ -55,7 +60,15 @@ class WebNovelAdapter:
         if not isinstance(payload, dict):
             raise ValueError("WebNovel API yanıt biçimi beklenenden farklı.")
         if payload.get("code") not in (None, 0, "0"):
-            raise ValueError(str(payload.get("msg") or payload.get("message") or "WebNovel API isteği başarısız."))
+            message = str(payload.get("msg") or payload.get("message") or "WebNovel API isteği başarısız.")
+            if any(term in message.casefold() for term in
+                   ("login", "sign in", "not logged", "unauthorized", "csrf", "giriş")):
+                raise ValueError(
+                    "WebNovel bu bölüm için oturum açılmasını istiyor. "
+                    "Downloads sekmesinden giriş penceresini açıp oturumu kaydedin. "
+                    f"Site yanıtı: {message}"
+                )
+            raise ValueError(message)
         return payload
 
     def _chapter_info(self, book_id, chapter_id, referer):
