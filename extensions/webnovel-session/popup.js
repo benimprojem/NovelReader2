@@ -3,7 +3,7 @@ const status = document.getElementById("status");
 document.getElementById("send").addEventListener("click", async () => {
   status.textContent = "WebNovel oturumu kontrol ediliyor…";
   try {
-    const lines = bridgeField.value.trim().split(/\\s+/);
+    const lines = bridgeField.value.trim().split(/\s+/);
     const port = Number(lines[0]);
     const token = lines[1] || "";
     if (!Number.isInteger(port) || port < 1 || port > 65535 || token.length < 20) {
