@@ -567,7 +567,7 @@ py -m pip install -r requirements.txt
 
 İndirme günlüğünü kontrol edin. Sonraki bölüm bağlantısı bulunamamış, site erişimi engellenmiş veya bölüm zinciri değişmiş olabilir. Uygulamanın gördüğü bölüm sayısı, sitenin bildirdiği toplam sayıdan düşük olabilir.
 
-WebNovel indirmesi oturum açma isteyen bir bölümde durursa Chrome’da WebNovel oturumunuzun açık olduğunu doğrulayın. Downloads sekmesindeki **Açık Chrome oturumuna bağlan** düğmesini kullanın; bağlantı hazır olduğunda **Girişi tamamla / kaydet** düğmesine basın ve indirmeyi yeniden başlatın. Uygulama, kaldığı yerden devam eder.
+WebNovel indirmesi oturum açma isteyen bir bölümde durursa Chrome’da WebNovel oturumunuzun açık olduğunu doğrulayın. Downloads sekmesindeki **Chrome oturumunu al** düğmesine basın. CDP bağlantısı kurulamazsa [Chrome eklentisini](extensions/webnovel-session/README.md) açıp panoya kopyalanan port ve anahtar bilgisini yapıştırın; **Oturumu aktar** düğmesine basın. Aktarım tamamlandığında indirmeyi yeniden başlatın. Uygulama, kaldığı yerden devam eder.
 
 ### Çeviri çalışmıyor
 
