@@ -2085,7 +2085,7 @@ class NovelReaderApp(tk.Tk):
                     self.webnovel_save_login_btn.configure(state="normal")
                     if payload and payload.get("mode") == "extension":
                         self.webnovel_save_login_btn.configure(state="disabled")
-                        bridge_text = f'{payload["port"]}\\n{payload["token"]}'
+                        bridge_text = f'{payload["port"]}\n{payload["token"]}'
                         self.clipboard_clear()
                         self.clipboard_append(bridge_text)
                         self.status_var.set(
@@ -2094,9 +2094,9 @@ class NovelReaderApp(tk.Tk):
                         )
                         messagebox.showinfo(
                             "Chrome eklentisiyle oturum aktarımı",
-                            "Açık Chrome'da WebNovel hesabınız giriş yapılmış olmalı.\\n\\n"
+                            "Açık Chrome'da WebNovel hesabınız giriş yapılmış olmalı.\n\n"
                             "NovelReader eklentisini açın, panoya kopyalanan bağlantı bilgisini "
-                            "alanına yapıştırın ve 'Oturumu aktar' düğmesine basın.\\n\\n"
+                            "alanına yapıştırın ve 'Oturumu aktar' düğmesine basın.\n\n"
                             "Bağlantı bilgisi panoya kopyalandı."
                         )
                     else:
