@@ -89,7 +89,7 @@ NovelReader2, farklı işlemleri ayrı sekmelerde toplar.
 
 ### 1. Downloads
 
-Roman ekleme, indirme ve indirme sürecini takip etme alanıdır. Büyük kütüphanelerde liste 200 kayıtlık sayfalara ayrılır; Downloads ve Novel List aynı sayfayı gösterir. Alt kısımdaki önceki/sonraki kontrolleriyle sayfalar arasında geçiş yapılabilir.
+Roman ekleme, indirme ve indirme sürecini takip etme alanıdır. Büyük kütüphanelerde liste 200 kayıtlık sayfalara ayrılır; Downloads ve Novel List aynı sayfayı gösterir. Alt kısımdaki önceki/sonraki kontrolleriyle sayfalar arasında geçiş yapılabilir. Downloads içindeki roman seçimi, Novel List içindeki seçimi değiştirmez; iki sekme kendi seçili romanını korur.
 
 Bu sekmede:
 
