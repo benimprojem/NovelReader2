@@ -1838,7 +1838,7 @@ class NovelReaderApp(tk.Tk):
 
     def _selected_novel_for_translation(self):
         selection = self.novel_tree.selection()
-        return selection[0] if selection else None
+        return selection[0] if selection else self.active_folder
 
     def translate_selected(self):
         folder = self._selected_novel_for_translation()
