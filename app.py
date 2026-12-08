@@ -357,7 +357,7 @@ class NovelReaderApp(tk.Tk):
         login_row.pack(fill="x", pady=(0, 8))
         ttk.Label(login_row, text="WebNovel hesabı:").pack(side="left")
         self.webnovel_login_btn = ttk.Button(
-            login_row, text="Giriş penceresini aç", command=self.open_webnovel_login)
+            login_row, text="Açık Chrome oturumuna bağlan", command=self.open_webnovel_login)
         self.webnovel_login_btn.pack(side="left", padx=(8, 4))
         self.webnovel_save_login_btn = ttk.Button(
             login_row, text="Girişi tamamla / kaydet",
@@ -365,7 +365,7 @@ class NovelReaderApp(tk.Tk):
         self.webnovel_save_login_btn.pack(side="left", padx=4)
         ttk.Label(
             login_row,
-            text="Chrome'da giriş yapın; ardından oturumu kaydedin.",
+            text="WebNovel açık ve oturumunuz giriş yapılmış olmalı.",
         ).pack(side="left", padx=8)
 
         split = ttk.Panedwindow(self.download_tab, orient="vertical")
@@ -2083,7 +2083,7 @@ class NovelReaderApp(tk.Tk):
                     messagebox.showerror("Kütüphane geri yükleme", payload)
                 elif event == "webnovel_login_ready":
                     self.webnovel_save_login_btn.configure(state="normal")
-                    self.status_var.set("Chrome'da WebNovel hesabınıza giriş yapın; ardından 'Girişi tamamla / kaydet' düğmesine basın.")
+                    self.status_var.set("Açık Chrome oturumu bulundu. WebNovel girişiniz açıksa kaydet düğmesine basın.")
                 elif event == "webnovel_login_done":
                     self.webnovel_login_running = False
                     self.webnovel_login_btn.configure(state="normal")
