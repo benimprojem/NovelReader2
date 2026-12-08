@@ -12,7 +12,7 @@ document.getElementById("send").addEventListener("click", async () => {
     const tabs = await chrome.tabs.query({url: ["https://www.webnovel.com/*", "https://*.webnovel.com/*"]});
     if (!tabs.length) throw new Error("Açık Chrome penceresinde WebNovel sekmesi bulunamadı.");
     const cookies = await chrome.cookies.getAll({domain: "webnovel.com"});
-    const usable = cookies.filter(cookie => cookie.name && cookie.value && cookie.domain.includes("webnovel.com"));
+    const usable = cookies.filter(cookie => cookie.name && cookie.value && (cookie.domain.replace(/^\./, "") === "webnovel.com" || cookie.domain.replace(/^\./, "").endsWith(".webnovel.com")));
     if (!usable.length) throw new Error("WebNovel çerezleri bulunamadı. Önce hesabınıza giriş yapın.");
     const response = await fetch(`http://127.0.0.1:${port}/webnovel-cookies`, {
       method: "POST",
