@@ -30,6 +30,20 @@ class ReaderContextTests(unittest.TestCase):
         )
         return app
 
+    def test_download_selection_does_not_change_novel_list_context(self):
+        app = self._app()
+        app.download_selected_folder = None
+        app.download_tree = SimpleNamespace(selection=lambda: ("novel-being-downloaded",))
+        app.library = SimpleNamespace(get_metadata=lambda _folder: {"title": "Download target"})
+        app.status_var = SimpleNamespace(set=lambda _value: None)
+        app.novel_tree = SimpleNamespace(
+            selection_set=lambda *_args: self.fail("Downloads selection must not change Novel List selection")
+        )
+        app._select_download_novel()
+        self.assertEqual(app.download_selected_folder, "novel-being-downloaded")
+        self.assertEqual(app.active_folder, "novel-being-downloaded")
+        self.assertEqual(app.reader_folder, "novel-being-read")
+
     def test_reader_index_uses_reader_novel_not_active_list_selection(self):
         app = self._app()
         self.assertEqual(app._current_chapter_index(), 0)
