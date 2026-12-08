@@ -16,7 +16,7 @@ class ReaderContextTests(unittest.TestCase):
 
     def _app(self):
         app = NovelReaderApp.__new__(NovelReaderApp)
-        app.active_folder = "novel-being-downloaded"
+        app.active_folder = "novel-in-list"
         app.active_chapters = [self._chapter(1), self._chapter(2)]
         app.reader_folder = "novel-being-read"
         app.reader_chapters = [self._chapter(1), self._chapter(2), self._chapter(3)]
@@ -41,7 +41,7 @@ class ReaderContextTests(unittest.TestCase):
         )
         app._select_download_novel()
         self.assertEqual(app.download_selected_folder, "novel-being-downloaded")
-        self.assertEqual(app.active_folder, "novel-being-downloaded")
+        self.assertEqual(app.active_folder, "novel-in-list")
         self.assertEqual(app.reader_folder, "novel-being-read")
 
     def test_reader_index_uses_reader_novel_not_active_list_selection(self):
