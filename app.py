@@ -1859,7 +1859,7 @@ class NovelReaderApp(tk.Tk):
         self.webnovel_login_running = True
         self.webnovel_login_btn.configure(state="disabled")
         self.webnovel_save_login_btn.configure(state="disabled")
-        self.status_var.set("WebNovel giriş penceresi açılıyor…")
+        self.status_var.set("Açık Chrome oturumu aranıyor…")
 
         def worker():
             try:
