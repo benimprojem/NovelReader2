@@ -75,9 +75,15 @@ def _capture_with_extension(completed_event, ready_callback, timeout=300):
     token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
+        def _cors(self):
+            origin = self.headers.get("Origin", "")
+            if origin.startswith("chrome-extension://"):
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+
         def do_OPTIONS(self):
             self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", "chrome-extension://*")
+            self._cors()
             self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, X-NovelReader-Token")
             self.end_headers()
@@ -100,7 +106,7 @@ def _capture_with_extension(completed_event, ready_callback, timeout=300):
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self._cors()
                 self.end_headers()
                 self.wfile.write(body)
                 completed_event.set()
@@ -110,7 +116,7 @@ def _capture_with_extension(completed_event, ready_callback, timeout=300):
                 self.send_response(400)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self._cors()
                 self.end_headers()
                 self.wfile.write(body)
 
