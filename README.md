@@ -100,11 +100,11 @@ Bu sekmede:
 - Bölüm sayısı girildikten hemen sonra indirme başlatılabilir veya durdurulabilir.
 - İndirme günlüğü ve işlem durumu izlenir.
 - Roman listesi yenilenir.
-- WebNovel hesabı gerektiren bölümler için uygulama, uzaktan hata ayıklama bağlantısı etkin olan mevcut Chrome oturumuna bağlanır. Chrome’da WebNovel hesabınız açıkken Downloads sekmesindeki **Açık Chrome oturumuna bağlan** düğmesine, ardından **Girişi tamamla / kaydet** düğmesine basın. Oturum çerezleri işletim sisteminin güvenli kimlik bilgisi deposunda saklanır; sonraki WebNovel indirmelerinde otomatik kullanılır.
+- WebNovel hesabı gerektiren bölümler için önce mevcut Chrome oturumuna DevTools (CDP) üzerinden bağlanmayı dener. Bu mümkün değilse **NovelReader WebNovel Session Bridge** Chrome eklentisiyle oturum çerezlerini aktarır. Chrome'da WebNovel hesabınız açıkken Downloads sekmesindeki **Chrome oturumunu al** düğmesine basın. Eklenti kurulumu ve kullanımı için [Chrome oturum aktarım eklentisi](extensions/webnovel-session/README.md) yönergelerini izleyin. Çerezler işletim sisteminin güvenli kimlik bilgisi deposunda saklanır; sonraki WebNovel indirmelerinde otomatik kullanılır.
 
 Bölüm sayısı alanında `0` kullanılması, mevcut eksik bölümlerin tamamının indirilmesini ifade eder.
 
-Önemli: Chrome, uzaktan hata ayıklama bağlantısı etkin olmadan başlatıldıysa çalışan tarayıcıya sonradan bağlanılamaz. Uygulama artık yeni/otomasyon tarayıcısı açmaz ve mevcut Chrome sürecini kapatmaz. Bağlantı için Chrome’un `127.0.0.1:9222` üzerindeki DevTools uç noktası erişilebilir olmalıdır. Chrome sürümünüzün varsayılan profil için bu bağlantıya izin vermemesi mümkündür; bu durumda mevcut oturumu okuyabilmek için Chrome uzantısı tabanlı aktarım yöntemine geçilmelidir.
+Oturum aktarımı yalnızca kullanıcının açıkça başlattığı işlem sırasında yapılır. CDP bağlantısı varsa Chrome süreci kapatılmaz. Eklenti yöntemi gerekirse uygulama yalnızca `127.0.0.1` üzerinde geçici bir aktarım sunucusu açar; tek kullanımlık erişim anahtarı panoya kopyalanır ve aktarım tamamlanınca sunucu kapanır. Eklenti yalnızca `webnovel.com` çerezlerini okur; Chrome parolalarına veya diğer sitelerin çerezlerine erişmez.
 
 ### 2. Novel List
 
@@ -203,6 +203,8 @@ Gerekli Python paketleri `requirements.txt` dosyasında listelenir:
 - `beautifulsoup4`
 - `googletrans-py`
 - `Pillow`
+- `playwright` (isteğe bağlı, mevcut Chrome CDP bağlantısı için)
+- `keyring` (oturum çerezlerini işletim sisteminin güvenli deposunda saklamak için)
 
 Arayüz Python'un Tkinter kütüphanesini kullanır. Desteklenen standart Python Windows kurulumlarında Tkinter genellikle hazır gelir.
 
