@@ -357,7 +357,7 @@ class NovelReaderApp(tk.Tk):
         login_row.pack(fill="x", pady=(0, 8))
         ttk.Label(login_row, text="WebNovel hesabı:").pack(side="left")
         self.webnovel_login_btn = ttk.Button(
-            login_row, text="Açık Chrome oturumuna bağlan", command=self.open_webnovel_login)
+            login_row, text="Chrome oturumunu al", command=self.open_webnovel_login)
         self.webnovel_login_btn.pack(side="left", padx=(8, 4))
         self.webnovel_save_login_btn = ttk.Button(
             login_row, text="Girişi tamamla / kaydet",
@@ -365,7 +365,7 @@ class NovelReaderApp(tk.Tk):
         self.webnovel_save_login_btn.pack(side="left", padx=4)
         ttk.Label(
             login_row,
-            text="WebNovel açık ve oturumunuz giriş yapılmış olmalı.",
+            text="Önce CDP bağlantısı denenir; olmazsa Chrome eklentisi kullanılır.",
         ).pack(side="left", padx=8)
 
         split = ttk.Panedwindow(self.download_tab, orient="vertical")
@@ -1866,7 +1866,7 @@ class NovelReaderApp(tk.Tk):
                 from core.webnovel_auth import run_login_browser
                 run_login_browser(
                     self.webnovel_login_complete_event,
-                    lambda: self.events.put(("webnovel_login_ready", None)),
+                    lambda info: self.events.put(("webnovel_login_ready", info)),
                 )
                 self.events.put(("webnovel_login_done", {"ok": True}))
             except Exception as exc:
@@ -2083,7 +2083,26 @@ class NovelReaderApp(tk.Tk):
                     messagebox.showerror("Kütüphane geri yükleme", payload)
                 elif event == "webnovel_login_ready":
                     self.webnovel_save_login_btn.configure(state="normal")
-                    self.status_var.set("Açık Chrome oturumu bulundu. WebNovel girişiniz açıksa kaydet düğmesine basın.")
+                    if payload and payload.get("mode") == "extension":
+                        bridge_text = f'{payload["port"]}\\n{payload["token"]}'
+                        self.clipboard_clear()
+                        self.clipboard_append(bridge_text)
+                        self.status_var.set(
+                            "Chrome CDP bulunamadı. NovelReader WebNovel eklentisini açıp "
+                            "panodaki bağlantı bilgisini yapıştırın ve 'Oturumu aktar' deyin."
+                        )
+                        messagebox.showinfo(
+                            "Chrome eklentisiyle oturum aktarımı",
+                            "Açık Chrome'da WebNovel hesabınız giriş yapılmış olmalı.\\n\\n"
+                            "NovelReader eklentisini açın, panoya kopyalanan bağlantı bilgisini "
+                            "alanına yapıştırın ve 'Oturumu aktar' düğmesine basın.\\n\\n"
+                            "Bağlantı bilgisi panoya kopyalandı."
+                        )
+                    else:
+                        self.status_var.set(
+                            "Açık Chrome oturumu bulundu. WebNovel sekmesi giriş yapılmış olmalı; "
+                            "'Girişi tamamla / kaydet' düğmesine basın."
+                        )
                 elif event == "webnovel_login_done":
                     self.webnovel_login_running = False
                     self.webnovel_login_btn.configure(state="normal")
