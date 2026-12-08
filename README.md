@@ -100,11 +100,11 @@ Bu sekmede:
 - Bölüm sayısı girildikten hemen sonra indirme başlatılabilir veya durdurulabilir.
 - İndirme günlüğü ve işlem durumu izlenir.
 - Roman listesi yenilenir.
-- WebNovel hesabı gerektiren bölümler için ayrı Chrome oturumunda giriş yapılabilir. **Giriş penceresini aç** düğmesine basın, açılan Chrome penceresinde WebNovel hesabınıza giriş yapın ve ardından **Girişi tamamla / kaydet** düğmesine basın. Oturum çerezleri işletim sisteminin güvenli kimlik bilgisi deposunda saklanır; sonraki WebNovel indirmelerinde otomatik kullanılır.
+- WebNovel hesabı gerektiren bölümler için uygulamanın açtığı normal Google Chrome penceresinde giriş yapılabilir. **Giriş penceresini aç** düğmesine basın. WebNovel hesabınızla veya Google gibi bir sağlayıcıyla giriş yapın; sağlayıcı penceresindeki yönlendirme tamamlanıp tekrar WebNovel sayfasına döndüğünüzde **Girişi tamamla / kaydet** düğmesine basın. Oturum çerezleri işletim sisteminin güvenli kimlik bilgisi deposunda saklanır; sonraki WebNovel indirmelerinde otomatik kullanılır.
 
 Bölüm sayısı alanında `0` kullanılması, mevcut eksik bölümlerin tamamının indirilmesini ifade eder.
 
-WebNovel giriş penceresi uygulamaya özel ayrı bir Chrome profili kullanır; normal Chrome profiliniz ve kayıtlı şifreleriniz okunmaz. Oturum süresi dolarsa aynı işlemi tekrarlayarak yeniden giriş yapın.
+WebNovel giriş penceresi Playwright tarafından otomatik başlatılan bir tarayıcı yerine, ayrı bir profil kullanan normal Google Chrome işlemiyle açılır. Böylece Google OAuth açılır pencereleri ve yönlendirmeleri normal tarayıcı akışında çalışır. Normal Chrome profiliniz ve kayıtlı şifreleriniz okunmaz. Oturum süresi dolarsa aynı işlemi tekrarlayarak yeniden giriş yapın.
 
 ### 2. Novel List
 
