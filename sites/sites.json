@@ -13,13 +13,6 @@
       "domain": "freewebnovel.com",
       "enabled": true,
       "config": "freewebnovel.json"
-    },
-    {
-      "id": "webnovel",
-      "name": "WebNovel",
-      "domain": "webnovel.com",
-      "enabled": true,
-      "config": "webnovel.json"
     }
   ]
 }
