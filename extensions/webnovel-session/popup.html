@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>NovelReader oturum aktarımı</title>
+  <style>
+    body { width: 310px; margin: 0; padding: 14px; font: 13px "Segoe UI", sans-serif; color: #202124; }
+    h3 { margin: 0 0 8px; font-size: 15px; }
+    p { line-height: 1.45; }
+    textarea { box-sizing: border-box; width: 100%; min-height: 74px; resize: vertical; }
+    button { width: 100%; padding: 9px; margin-top: 10px; cursor: pointer; }
+    #status { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h3>NovelReader – WebNovel</h3>
+  <p>Önce uygulamanın gösterdiği bağlantı bilgisini aşağıya yapıştırın. WebNovel sekmesinde hesabınız açık olmalıdır.</p>
+  <textarea id="bridge" placeholder="Port numarası ve erişim anahtarı"></textarea>
+  <button id="send">Oturumu aktar</button>
+  <p id="status" role="status"></p>
+  <script src="popup.js"></script>
+</body>
+</html>
