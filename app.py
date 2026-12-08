@@ -1771,7 +1771,7 @@ class NovelReaderApp(tk.Tk):
 
     def download_selected(self):
         selection = self.download_tree.selection()
-        folder = selection[0] if selection else self.active_folder
+        folder = selection[0] if selection else self.download_selected_folder
         if not folder:
             messagebox.showinfo("Roman seçilmedi", "Downloads sekmesindeki listeden indirilecek romanı seçin.")
             return
