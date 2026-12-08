@@ -505,15 +505,39 @@ class NovelReaderApp(tk.Tk):
             variable=self.publication_completed_var,
         ).pack(side="left", padx=(5, 4))
         ttk.Button(total_row, text="Kaydet", command=self.save_manual_total).pack(side="left")
-        self.preview_title = tk.StringVar(value="Soldan bir roman seçin")
-        ttk.Label(preview_frame, textvariable=self.preview_title, font=("Segoe UI", 12, "bold"), wraplength=330).pack(anchor="w", fill="x", pady=(0, 8))
-        self.cover_label = ttk.Label(preview_frame, text="", anchor="center")
-        self.cover_label.pack(fill="x", pady=(0, 8))
-        self.preview_text = tk.Text(preview_frame, wrap="word", height=18, state="disabled", padx=8, pady=8)
-        preview_y = ttk.Scrollbar(preview_frame, orient="vertical", command=self.preview_text.yview)
-        self.preview_text.configure(yscrollcommand=preview_y.set)
+        # Cover and all novel details share one scrollable preview surface.
+        preview_shell = ttk.Frame(preview_frame)
+        preview_shell.pack(fill="both", expand=True)
+        self.preview_canvas = tk.Canvas(preview_shell, highlightthickness=0, borderwidth=0)
+        preview_y = ttk.Scrollbar(preview_shell, orient="vertical", command=self.preview_canvas.yview)
+        self.preview_canvas.configure(yscrollcommand=preview_y.set)
         preview_y.pack(side="right", fill="y")
-        self.preview_text.pack(side="left", fill="both", expand=True)
+        self.preview_canvas.pack(side="left", fill="both", expand=True)
+        self.preview_content = ttk.Frame(self.preview_canvas)
+        self._preview_canvas_window = self.preview_canvas.create_window(
+            (0, 0), window=self.preview_content, anchor="nw")
+        self.preview_content.bind(
+            "<Configure>",
+            lambda _event: self.preview_canvas.configure(
+                scrollregion=self.preview_canvas.bbox("all")))
+        self.preview_canvas.bind(
+            "<Configure>",
+            lambda event: self.preview_canvas.itemconfigure(
+                self._preview_canvas_window, width=event.width))
+        self.preview_title = tk.StringVar(value="Soldan bir roman seçin")
+        ttk.Label(
+            self.preview_content, textvariable=self.preview_title,
+            font=("Segoe UI", 12, "bold"), wraplength=330,
+        ).pack(anchor="w", fill="x", pady=(0, 8))
+        self.cover_label = ttk.Label(self.preview_content, text="", anchor="center")
+        self.cover_label.pack(fill="x", pady=(0, 8))
+        self.preview_text = tk.Text(
+            self.preview_content, wrap="word", height=18,
+            state="disabled", padx=8, pady=8,
+        )
+        self.preview_text.pack(fill="x", expand=True)
+        for widget in (self.preview_canvas, self.preview_content, self.cover_label, self.preview_text):
+            widget.bind("<MouseWheel>", self._scroll_novel_preview, add="+")
         self.novel_tree.bind("<<TreeviewSelect>>", lambda _e: self._select_novel() if self.novel_tree.selection() else None)
         self.novel_tree.bind("<Double-1>", self.open_novel_for_reading)
 
@@ -1377,7 +1401,21 @@ class NovelReaderApp(tk.Tk):
             start = len("Kaynak sayfa: ")
             end = start + len(source_url)
             self.preview_text.tag_add("source_link", f"1.0 + {start} chars", f"1.0 + {end} chars")
+        self.preview_text.configure(state="normal")
+        display_lines = self.preview_text.count("1.0", "end-1c", "displaylines")
+        self.preview_text.configure(height=max(8, min(80, (display_lines or (18,))[0] + 1)))
         self.preview_text.configure(state="disabled")
+        self.preview_canvas.configure(scrollregion=self.preview_canvas.bbox("all"))
+        self.preview_canvas.yview_moveto(0)
+
+    def _scroll_novel_preview(self, event):
+        if getattr(event, "delta", 0):
+            self.preview_canvas.yview_scroll(int(-event.delta / 120), "units")
+        elif getattr(event, "num", None) == 4:
+            self.preview_canvas.yview_scroll(-3, "units")
+        elif getattr(event, "num", None) == 5:
+            self.preview_canvas.yview_scroll(3, "units")
+        return "break"
 
     @staticmethod
     def _open_source_url(url):
