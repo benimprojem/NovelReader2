@@ -41,12 +41,18 @@ class NovelReaderApp(tk.Tk):
         self.library = Library()
         self.sites = load_sites()
         self.active_folder = None
+        self.download_selected_folder = None
         self.library_page = 0
         self._novel_entries = []
         self._last_search_folder = None
         self._last_search_query = None
         self.active_site = None
         self.active_chapters = []
+        # The reader owns a separate novel/chapter context. List selections and
+        # background download/translation tasks must never retarget an open reader.
+        self.reader_folder = None
+        self.reader_site = None
+        self.reader_chapters = []
         self.current_reading_key = None
         self.current_reading_folder = None
         self.events = queue.Queue()
@@ -345,7 +351,6 @@ class NovelReaderApp(tk.Tk):
         self.download_progress_var = tk.StringVar(value="İndirme: hazır")
         ttk.Label(actions, textvariable=self.download_progress_var).pack(side="left", padx=6)
         ttk.Button(actions, text="Listeyi yenile", command=self.refresh_novels).pack(side="left")
-
         split = ttk.Panedwindow(self.download_tab, orient="vertical")
         split.pack(fill="both", expand=True)
         novel_frame = ttk.LabelFrame(split, text="Roman listesi — indirmek için bir roman seçin", padding=5)
@@ -483,15 +488,39 @@ class NovelReaderApp(tk.Tk):
             variable=self.publication_completed_var,
         ).pack(side="left", padx=(5, 4))
         ttk.Button(total_row, text="Kaydet", command=self.save_manual_total).pack(side="left")
-        self.preview_title = tk.StringVar(value="Soldan bir roman seçin")
-        ttk.Label(preview_frame, textvariable=self.preview_title, font=("Segoe UI", 12, "bold"), wraplength=330).pack(anchor="w", fill="x", pady=(0, 8))
-        self.cover_label = ttk.Label(preview_frame, text="", anchor="center")
-        self.cover_label.pack(fill="x", pady=(0, 8))
-        self.preview_text = tk.Text(preview_frame, wrap="word", height=18, state="disabled", padx=8, pady=8)
-        preview_y = ttk.Scrollbar(preview_frame, orient="vertical", command=self.preview_text.yview)
-        self.preview_text.configure(yscrollcommand=preview_y.set)
+        # Cover and all novel details share one scrollable preview surface.
+        preview_shell = ttk.Frame(preview_frame)
+        preview_shell.pack(fill="both", expand=True)
+        self.preview_canvas = tk.Canvas(preview_shell, highlightthickness=0, borderwidth=0)
+        preview_y = ttk.Scrollbar(preview_shell, orient="vertical", command=self.preview_canvas.yview)
+        self.preview_canvas.configure(yscrollcommand=preview_y.set)
         preview_y.pack(side="right", fill="y")
-        self.preview_text.pack(side="left", fill="both", expand=True)
+        self.preview_canvas.pack(side="left", fill="both", expand=True)
+        self.preview_content = ttk.Frame(self.preview_canvas)
+        self._preview_canvas_window = self.preview_canvas.create_window(
+            (0, 0), window=self.preview_content, anchor="nw")
+        self.preview_content.bind(
+            "<Configure>",
+            lambda _event: self.preview_canvas.configure(
+                scrollregion=self.preview_canvas.bbox("all")))
+        self.preview_canvas.bind(
+            "<Configure>",
+            lambda event: self.preview_canvas.itemconfigure(
+                self._preview_canvas_window, width=event.width))
+        self.preview_title = tk.StringVar(value="Soldan bir roman seçin")
+        ttk.Label(
+            self.preview_content, textvariable=self.preview_title,
+            font=("Segoe UI", 12, "bold"), wraplength=330,
+        ).pack(anchor="w", fill="x", pady=(0, 8))
+        self.cover_label = ttk.Label(self.preview_content, text="", anchor="center")
+        self.cover_label.pack(fill="x", pady=(0, 8))
+        self.preview_text = tk.Text(
+            self.preview_content, wrap="word", height=18,
+            state="disabled", padx=8, pady=8,
+        )
+        self.preview_text.pack(fill="x", expand=True)
+        for widget in (self.preview_canvas, self.preview_content, self.cover_label, self.preview_text):
+            widget.bind("<MouseWheel>", self._scroll_novel_preview, add="+")
         self.novel_tree.bind("<<TreeviewSelect>>", lambda _e: self._select_novel() if self.novel_tree.selection() else None)
         self.novel_tree.bind("<Double-1>", self.open_novel_for_reading)
 
@@ -948,7 +977,7 @@ class NovelReaderApp(tk.Tk):
             fraction = float(self.reader_text.yview()[0])
             if self.reader_window_text is not None and self.reader_window.winfo_exists():
                 fraction = float(self.reader_window_text.yview()[0])
-            chapter = next((c for c in self.active_chapters if self._chapter_identity(c) == self.current_reading_key), None)
+            chapter = next((c for c in self.reader_chapters if self._chapter_identity(c) == self.current_reading_key), None)
             if chapter:
                 self.library.save_reading_progress(self.current_reading_folder, chapter, scroll_fraction=fraction)
         except (OSError, tk.TclError, TypeError, ValueError, AttributeError) as exc:
@@ -1136,7 +1165,8 @@ class NovelReaderApp(tk.Tk):
 
     def refresh_novels(self):
         selected_novel = self.novel_tree.selection()[0] if self.novel_tree.selection() else self.active_folder
-        selected_download = self.download_tree.selection()[0] if self.download_tree.selection() else self.active_folder
+        selected_download = (self.download_tree.selection()[0] if self.download_tree.selection()
+                             else self.download_selected_folder)
         # Read the compact index only. Loading every novel's chapters.json here caused
         # O(total chapters) disk I/O and rewrote metadata/index files on each refresh.
         # Legacy records are normalized lazily when the user opens that novel.
@@ -1263,8 +1293,8 @@ class NovelReaderApp(tk.Tk):
     def _selected_folder(self):
         if self.tabs.select() == str(self.download_tab):
             selection = self.download_tree.selection()
-        else:
-            selection = self.novel_tree.selection()
+            return selection[0] if selection else self.download_selected_folder
+        selection = self.novel_tree.selection()
         return selection[0] if selection else self.active_folder
 
     def _select_download_novel(self):
@@ -1272,18 +1302,9 @@ class NovelReaderApp(tk.Tk):
         if not selection:
             return
         folder = selection[0]
-        self.active_folder = folder
-        if self.novel_tree.exists(folder):
-            self.novel_tree.selection_set(folder)
+        self.download_selected_folder = folder
         metadata = self.library.get_metadata(folder)
-        self.active_site = next((s for s in self.sites if s["id"] == metadata.get("site_id")), None)
-        self.active_chapters = self.library.get_chapters(folder)
-        self._refresh_novel_row(folder)
-        self._populate_chapters()
-        self._restore_current_chapter_selection()
-        self._update_novel_preview(metadata, folder)
-        self._update_reader_navigation()
-        self.status_var.set(f"Seçildi: {metadata.get('title') or folder}")
+        self.status_var.set(f"İndirme için seçildi: {metadata.get('title') or folder}")
 
     def _select_novel(self):
         selection = self.novel_tree.selection()
@@ -1363,7 +1384,21 @@ class NovelReaderApp(tk.Tk):
             start = len("Kaynak sayfa: ")
             end = start + len(source_url)
             self.preview_text.tag_add("source_link", f"1.0 + {start} chars", f"1.0 + {end} chars")
+        self.preview_text.configure(state="normal")
+        display_lines = self.preview_text.count("1.0", "end-1c", "displaylines")
+        self.preview_text.configure(height=max(8, min(80, (display_lines or (18,))[0] + 1)))
         self.preview_text.configure(state="disabled")
+        self.preview_canvas.configure(scrollregion=self.preview_canvas.bbox("all"))
+        self.preview_canvas.yview_moveto(0)
+
+    def _scroll_novel_preview(self, event):
+        if getattr(event, "delta", 0):
+            self.preview_canvas.yview_scroll(int(-event.delta / 120), "units")
+        elif getattr(event, "num", None) == 4:
+            self.preview_canvas.yview_scroll(-3, "units")
+        elif getattr(event, "num", None) == 5:
+            self.preview_canvas.yview_scroll(3, "units")
+        return "break"
 
     @staticmethod
     def _open_source_url(url):
@@ -1456,14 +1491,24 @@ class NovelReaderApp(tk.Tk):
         except Exception as exc:
             messagebox.showerror("Silinemedi", f"Roman silinemedi: {exc}")
             return
+        if self.download_selected_folder == folder:
+            self.download_selected_folder = None
         if self.active_folder == folder:
             self.active_folder = None
             self.active_site = None
             self.active_chapters = []
             for item in self.chapter_tree.get_children():
                 self.chapter_tree.delete(item)
+        if self.reader_folder == folder:
+            self.reader_folder = None
+            self.reader_site = None
+            self.reader_chapters = []
+            self.current_reading_key = None
+            self.current_reading_folder = None
             self.reader_title.set("Okumak için bir bölüm seçin")
             self.reader_text.delete("1.0", "end")
+            self._sync_reader_window()
+            self._update_reader_navigation()
         self.refresh_novels()
         self.preview_title.set("Soldan bir roman seçin")
         self.preview_text.configure(state="normal")
@@ -1538,10 +1583,11 @@ class NovelReaderApp(tk.Tk):
             title = self._chapter_display_name(chapter, index, novel_title)
             self.chapter_tree.insert("", "end", iid=str(index), text=title, values=(state,))
 
-    def _chapter_display_name(self, chapter, index=None, novel_title=""):
+    def _chapter_display_name(self, chapter, index=None, novel_title="", site=None):
         """Build a display-only chapter title; never alter chapter identity or file paths."""
         source_url = str(chapter.get("source_url") or "")
-        if self.active_site and self.active_site.get("id") == "freewebnovel":
+        site = site if site is not None else self.active_site
+        if site and site.get("id") == "freewebnovel":
             match = re.search(r"/chapter-(\d+)(?:-[^/]+)?(?:\.html)?/?$", urlparse(source_url).path, flags=re.I)
             if match:
                 return f"Chapter {match.group(1)}"
@@ -1583,30 +1629,42 @@ class NovelReaderApp(tk.Tk):
             return
         self.read_chapter(chapter, remember=True)
 
-    def read_chapter(self, chapter, remember=True, force_translation=False, force_original=False, select_main_reader=True):
-        if self.current_reading_key is not None and self.current_reading_folder == self.active_folder:
+    def read_chapter(self, chapter, remember=True, force_translation=False, force_original=False,
+                     select_main_reader=True, folder=None):
+        folder = folder or self.active_folder
+        if not folder:
+            return
+        if self.current_reading_key is not None:
             self._save_reading_progress_position()
-        title = self._chapter_display_name(chapter)
+        self.reader_folder = folder
+        self.reader_chapters = self.library.get_chapters(folder)
+        metadata = self.library.get_metadata(folder)
+        self.reader_site = next((site for site in self.sites
+                                 if site.get("id") == metadata.get("site_id")), None)
+        chapter_key = self._chapter_identity(chapter)
+        chapter = next((item for item in self.reader_chapters
+                        if self._chapter_identity(item) == chapter_key), chapter)
+        title = self._chapter_display_name(chapter, site=self.reader_site)
         translated = bool(chapter.get("translated") and chapter.get("translated_file"))
         if force_translation and not translated:
             messagebox.showinfo("Çeviri yok", "Bu bölüm henüz Türkçeye çevrilmedi.")
             return
         # Prefer Turkish by default; the explicit original button bypasses translation.
         if translated and not force_original:
-            content = self.library.read_translation(self.active_folder, chapter)
+            content = self.library.read_translation(folder, chapter)
             display_title = title + " — Türkçe"
             self.reader_status_var.set("Türkçe çeviri gösteriliyor")
         else:
-            content = self.library.read_chapter(self.active_folder, chapter)
+            content = self.library.read_chapter(folder, chapter)
             display_title = title + (" — Orijinal" if force_original and translated else " — Kaynak metin (çeviri yok)")
             self.reader_status_var.set("Orijinal kaynak metin gösteriliyor" if force_original else "Bu bölümün Türkçe çevirisi henüz yok; kaynak metin gösteriliyor")
-        metadata_before = self.library.get_metadata(self.active_folder)
+        metadata_before = self.library.get_metadata(folder)
         same_last_chapter = (metadata_before.get("last_read_chapter_id") == chapter.get("chapter_id") or
                              metadata_before.get("last_read_source_url") == chapter.get("source_url"))
         saved_scroll = float(metadata_before.get("last_read_scroll", 0.0) or 0.0) if same_last_chapter else 0.0
         self.reader_title.set(display_title)
         self.current_reading_key = self._chapter_identity(chapter)
-        self.current_reading_folder = self.active_folder
+        self.current_reading_folder = folder
         self._reader_restore_in_progress = True
         self.reader_text.delete("1.0", "end")
         self.reader_text.insert("1.0", content)
@@ -1624,7 +1682,7 @@ class NovelReaderApp(tk.Tk):
         self.after_idle(restore_position)
         if remember:
             try:
-                self.library.save_reading_progress(self.active_folder, chapter)
+                self.library.save_reading_progress(folder, chapter)
             except Exception as exc:
                 self._write_log(f"[UYARI] Okuma konumu kaydedilemedi: {exc}")
         if select_main_reader:
@@ -1669,21 +1727,12 @@ class NovelReaderApp(tk.Tk):
             pass
 
     def _current_chapter_index(self):
-        if self.current_reading_key is not None and self.current_reading_folder == self.active_folder:
-            for i, chapter in enumerate(self.active_chapters):
-                if self._chapter_identity(chapter) == self.current_reading_key:
-                    return i
-            # The open chapter is no longer in the refreshed list. Never guess row 0.
+        if self.current_reading_key is None or self.current_reading_folder != self.reader_folder:
             return -1
-
-        title = self.reader_title.get()
-        for suffix in (" — Türkçe", " — Orijinal", " — Kaynak metin (çeviri yok)"):
-            if title.endswith(suffix):
-                title = title[:-len(suffix)]
-                break
-        for i, chapter in enumerate(self.active_chapters):
-            if self._chapter_display_name(chapter, i) == title:
+        for i, chapter in enumerate(self.reader_chapters):
+            if self._chapter_identity(chapter) == self.current_reading_key:
                 return i
+        # The open chapter is no longer in its own refreshed list. Never jump to row 0.
         return -1
 
     def _update_reader_navigation(self):
@@ -1691,7 +1740,7 @@ class NovelReaderApp(tk.Tk):
         if index < 0:
             prev_state = next_state = "disabled"
         else:
-            readable = [i for i, c in enumerate(self.active_chapters) if c.get("downloaded") or c.get("translated") or c.get("is_info_page")]
+            readable = [i for i, c in enumerate(self.reader_chapters) if c.get("downloaded") or c.get("translated") or c.get("is_info_page")]
             prev_state = "normal" if any(i < index for i in readable) else "disabled"
             next_state = "normal" if any(i > index for i in readable) else "disabled"
         self.prev_chapter_btn.configure(state=prev_state)
@@ -1710,22 +1759,26 @@ class NovelReaderApp(tk.Tk):
         return "break"
 
     def navigate_chapter(self, delta, from_popup=False):
-        if not self.active_chapters or not self.active_folder:
+        if not self.reader_chapters or not self.reader_folder:
             return
         current = self._current_chapter_index()
         if current < 0:
             return
-        candidates = [i for i, c in enumerate(self.active_chapters)
+        candidates = [i for i, c in enumerate(self.reader_chapters)
                       if c.get("downloaded") or c.get("translated") or c.get("is_info_page")]
         target = next((i for i in (candidates if delta > 0 else reversed(candidates))
                        if (i > current if delta > 0 else i < current)), None)
         if target is None:
             return
-        chapter = self.active_chapters[target]
-        self.chapter_tree.selection_set(str(target))
-        self.chapter_tree.focus(str(target))
-        self.chapter_tree.see(str(target))
-        self.read_chapter(chapter, remember=True, select_main_reader=not from_popup)
+        chapter = self.reader_chapters[target]
+        # The Chapters tree belongs to the currently selected novel, not necessarily
+        # the novel being read. Synchronize it only when both contexts are the same.
+        if self.active_folder == self.reader_folder:
+            self.chapter_tree.selection_set(str(target))
+            self.chapter_tree.focus(str(target))
+            self.chapter_tree.see(str(target))
+        self.read_chapter(chapter, remember=True, select_main_reader=not from_popup,
+                          folder=self.reader_folder)
 
     @staticmethod
     def _parse_limit(value, label):
@@ -1739,7 +1792,7 @@ class NovelReaderApp(tk.Tk):
 
     def download_selected(self):
         selection = self.download_tree.selection()
-        folder = selection[0] if selection else self.active_folder
+        folder = selection[0] if selection else self.download_selected_folder
         if not folder:
             messagebox.showinfo("Roman seçilmedi", "Downloads sekmesindeki listeden indirilecek romanı seçin.")
             return
@@ -1762,7 +1815,7 @@ class NovelReaderApp(tk.Tk):
         # the batch to homepage-discovered links: the list may be incomplete.
         if not pending and not any(x.get("downloaded") and x.get("source_url") and not x.get("is_info_page") for x in chapters):
             messagebox.showinfo("Başlangıç adresi eksik", "Önce ilk bölüm adresini girip roman bilgilerini yenileyin."); return
-        self.active_folder = folder
+        self.download_selected_folder = folder
         self.download_folder = folder
         self.download_stop_event.clear()
         self.download_running = True
@@ -1783,7 +1836,7 @@ class NovelReaderApp(tk.Tk):
 
     def _selected_novel_for_translation(self):
         selection = self.novel_tree.selection()
-        return selection[0] if selection else None
+        return selection[0] if selection else self.active_folder
 
     def translate_selected(self):
         folder = self._selected_novel_for_translation()
@@ -1970,6 +2023,12 @@ class NovelReaderApp(tk.Tk):
                     self.active_chapters = []
                     self.current_reading_key = None
                     self.current_reading_folder = None
+                    self.reader_folder = None
+                    self.reader_site = None
+                    self.reader_chapters = []
+                    self.reader_title.set("Okumak için bir bölüm seçin")
+                    self.reader_text.delete("1.0", "end")
+                    self._sync_reader_window()
                     self.refresh_novels()
                     self.status_var.set("Kütüphane seçilen yedekten geri yüklendi")
                     messagebox.showinfo("Geri yükleme tamamlandı",
@@ -2026,6 +2085,9 @@ class NovelReaderApp(tk.Tk):
                     self.translate_missing_btn.configure(state="normal")
                     self.translate_stop_btn.configure(state="disabled")
                     self.translate_progress_var.set("Çeviri: durduruldu" if payload["stopped"] else "Çeviri: tamamlandı")
+                    if self.reader_folder == payload["folder"]:
+                        self.reader_chapters = self.library.get_chapters(payload["folder"])
+                        self._update_reader_navigation()
                     self.refresh_novels()
                     if self.active_folder == payload["folder"]:
                         self._select_novel()
@@ -2039,6 +2101,9 @@ class NovelReaderApp(tk.Tk):
                     self.download_btn.configure(state="normal")
                     self.download_stop_btn.configure(state="disabled")
                     self.download_progress_var.set("İndirme: durduruldu" if payload["stopped"] else "İndirme: tamamlandı")
+                    if self.reader_folder == payload["folder"]:
+                        self.reader_chapters = self.library.get_chapters(payload["folder"])
+                        self._update_reader_navigation()
                     self.refresh_novels()
                     if self.active_folder == payload["folder"]:
                         self._select_novel()

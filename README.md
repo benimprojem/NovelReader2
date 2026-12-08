@@ -89,7 +89,7 @@ NovelReader2, farklı işlemleri ayrı sekmelerde toplar.
 
 ### 1. Downloads
 
-Roman ekleme, indirme ve indirme sürecini takip etme alanıdır. Büyük kütüphanelerde liste 200 kayıtlık sayfalara ayrılır; Downloads ve Novel List aynı sayfayı gösterir. Alt kısımdaki önceki/sonraki kontrolleriyle sayfalar arasında geçiş yapılabilir.
+Roman ekleme, indirme ve indirme sürecini takip etme alanıdır. Büyük kütüphanelerde liste 200 kayıtlık sayfalara ayrılır; Downloads ve Novel List aynı sayfayı gösterir. Alt kısımdaki önceki/sonraki kontrolleriyle sayfalar arasında geçiş yapılabilir. Downloads içindeki roman seçimi, Novel List içindeki seçimi değiştirmez; iki sekme kendi seçili romanını korur.
 
 Bu sekmede:
 
@@ -200,6 +200,8 @@ Gerekli Python paketleri `requirements.txt` dosyasında listelenir:
 - `beautifulsoup4`
 - `googletrans-py`
 - `Pillow`
+- `playwright` (isteğe bağlı, gelecekteki site oturumu entegrasyonları için altyapı)
+- `keyring` (gelecekteki site oturumlarını güvenli saklamak için altyapı)
 
 Arayüz Python'un Tkinter kütüphanesini kullanır. Desteklenen standart Python Windows kurulumlarında Tkinter genellikle hazır gelir.
 
@@ -310,7 +312,7 @@ Uygulama, sitenin yapılandırmasına göre romanın başlangıç bölümünü b
 
 `0`, indirilmiş ve henüz çevrilmemiş tüm uygun bölümleri işlemeye çalışır.
 
-İndirme ve çeviri ayrı işlemler olduğundan, bir romanın çevirisi devam ederken başka bir romanın indirilmesi mümkündür.
+İndirme ve çeviri ayrı işlemlerdir. Bir romanın çevirisi devam ederken başka bir roman indirilebilir. Reader da kendi roman ve bölüm bağlamını ayrı tuttuğu için bir romanı okurken başka bir roman indirilebilir ve üçüncü bir roman çevrilebilir. Downloads veya Novel List içindeki seçimler açık olan okuma romanını değiştirmez.
 
 ### Başarısız çevirileri yeniden denemek
 
@@ -520,13 +522,12 @@ Yedekler görünüm ve pencere ayarlarını içermez. Yedek dosyalarını elle d
 
 ## Desteklenen siteler
 
-Mevcut yapılandırmalarda şu siteler bulunur:
+Mevcut yapılandırmalarda şu siteler bulunur. **WebNovel desteği iptal edilmiştir; bu site artık desteklenen siteler arasında değildir.**
 
 | Site | Yapılandırma |
 |---|---|
 | FreeWebNovel | `sites/freewebnovel.json` |
 | NovelBuddy | `sites/novelbuddy.json` |
-| WebNovel | `sites/webnovel.json` |
 
 Destek, ilgili sitenin mevcut HTML yapısına ve yapılandırma seçicilerine bağlıdır. Siteler tasarımlarını veya erişim politikalarını değiştirdiğinde indirme sistemi etkilenebilir.
 
@@ -561,6 +562,7 @@ py -m pip install -r requirements.txt
 ### İndirme erken duruyor
 
 İndirme günlüğünü kontrol edin. Sonraki bölüm bağlantısı bulunamamış, site erişimi engellenmiş veya bölüm zinciri değişmiş olabilir. Uygulamanın gördüğü bölüm sayısı, sitenin bildirdiği toplam sayıdan düşük olabilir.
+
 
 ### Çeviri çalışmıyor
 

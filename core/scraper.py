@@ -25,10 +25,7 @@ class SiteScraper:
         self.config = site_config
         self.timeout = timeout
         self.session = requests.Session()
-        self._adapter = None
-        if site_config.get("adapter") == "webnovel":
-            from .adapters.webnovel import WebNovelAdapter
-            self._adapter = WebNovelAdapter(self)
+        self._adapter = None  # Reserved for future site-specific adapters.
         self.session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"})
 
     def fetch(self, url):
