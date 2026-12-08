@@ -47,5 +47,32 @@ class WebNovelAuthTests(unittest.TestCase):
         self.assertEqual(scraper.session.cookies.get("_csrfToken"), "csrf-test")
 
 
+    def test_extension_bridge_accepts_one_time_cookie_transfer(self):
+        import json
+        import threading
+        import requests
+
+        FakeKeyring.value = None
+        completed = threading.Event()
+        cookies = [{
+            "name": "session", "value": "extension-session",
+            "domain": ".webnovel.com", "path": "/",
+        }]
+
+        def transfer(info):
+            response = requests.post(
+                f"http://127.0.0.1:{info['port']}/webnovel-cookies",
+                headers={"X-NovelReader-Token": info["token"]},
+                json={"cookies": cookies},
+                timeout=2,
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.json()["ok"])
+
+        with patch.dict(sys.modules, {"keyring": FakeKeyring}):
+            webnovel_auth._capture_with_extension(completed, transfer, timeout=3)
+            self.assertEqual(webnovel_auth.load_saved_cookies(), cookies)
+
+
 if __name__ == "__main__":
     unittest.main()
