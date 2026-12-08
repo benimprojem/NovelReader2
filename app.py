@@ -2090,7 +2090,7 @@ class NovelReaderApp(tk.Tk):
                     self.webnovel_save_login_btn.configure(state="disabled")
                     if payload.get("ok"):
                         self.status_var.set("WebNovel oturumu kaydedildi. Yeni indirmeler bu oturumu kullanacak.")
-                        messagebox.showinfo("WebNovel oturumu", "Giriş bilgileri güvenli yerel tarayıcı profiline ve oturum çerezlerine kaydedildi.")
+                        messagebox.showinfo("WebNovel oturumu", "WebNovel oturum çerezleri işletim sisteminin güvenli kimlik bilgisi deposuna kaydedildi.")
                     else:
                         self.status_var.set("WebNovel oturumu kaydedilemedi")
                         messagebox.showerror("WebNovel giriş hatası", payload.get("error", "Bilinmeyen hata"))
