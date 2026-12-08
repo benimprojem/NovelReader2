@@ -48,7 +48,10 @@ def _save_cookies(cookies):
     clean = [
         item for item in cookies
         if isinstance(item, dict) and item.get("name") and item.get("value")
-        and "webnovel.com" in str(item.get("domain", "")).lower()
+        and (
+            str(item.get("domain", "")).lower().lstrip(".") == "webnovel.com"
+            or str(item.get("domain", "")).lower().lstrip(".").endswith(".webnovel.com")
+        )
     ]
     if not clean:
         raise RuntimeError("Aktarılan veride WebNovel çerezi bulunamadı.")
