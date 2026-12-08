@@ -100,11 +100,8 @@ Bu sekmede:
 - Bölüm sayısı girildikten hemen sonra indirme başlatılabilir veya durdurulabilir.
 - İndirme günlüğü ve işlem durumu izlenir.
 - Roman listesi yenilenir.
-- WebNovel hesabı gerektiren bölümler için önce mevcut Chrome oturumuna DevTools (CDP) üzerinden bağlanmayı dener. Bu mümkün değilse **NovelReader WebNovel Session Bridge** Chrome eklentisiyle oturum çerezlerini aktarır. Chrome'da WebNovel hesabınız açıkken Downloads sekmesindeki **Chrome oturumunu al** düğmesine basın. Eklenti kurulumu ve kullanımı için [Chrome oturum aktarım eklentisi](extensions/webnovel-session/README.md) yönergelerini izleyin. Çerezler işletim sisteminin güvenli kimlik bilgisi deposunda saklanır; sonraki WebNovel indirmelerinde otomatik kullanılır.
 
 Bölüm sayısı alanında `0` kullanılması, mevcut eksik bölümlerin tamamının indirilmesini ifade eder.
-
-Oturum aktarımı yalnızca kullanıcının açıkça başlattığı işlem sırasında yapılır. CDP bağlantısı varsa Chrome süreci kapatılmaz. Eklenti yöntemi gerekirse uygulama yalnızca `127.0.0.1` üzerinde geçici bir aktarım sunucusu açar; tek kullanımlık erişim anahtarı panoya kopyalanır ve aktarım tamamlanınca sunucu kapanır. Eklenti yalnızca `webnovel.com` çerezlerini okur; Chrome parolalarına veya diğer sitelerin çerezlerine erişmez.
 
 ### 2. Novel List
 
@@ -203,8 +200,8 @@ Gerekli Python paketleri `requirements.txt` dosyasında listelenir:
 - `beautifulsoup4`
 - `googletrans-py`
 - `Pillow`
-- `playwright` (isteğe bağlı, mevcut Chrome CDP bağlantısı için)
-- `keyring` (oturum çerezlerini işletim sisteminin güvenli deposunda saklamak için)
+- `playwright` (isteğe bağlı, gelecekteki site oturumu entegrasyonları için altyapı)
+- `keyring` (gelecekteki site oturumlarını güvenli saklamak için altyapı)
 
 Arayüz Python'un Tkinter kütüphanesini kullanır. Desteklenen standart Python Windows kurulumlarında Tkinter genellikle hazır gelir.
 
@@ -525,13 +522,12 @@ Yedekler görünüm ve pencere ayarlarını içermez. Yedek dosyalarını elle d
 
 ## Desteklenen siteler
 
-Mevcut yapılandırmalarda şu siteler bulunur:
+Mevcut yapılandırmalarda şu siteler bulunur. **WebNovel desteği iptal edilmiştir; bu site artık desteklenen siteler arasında değildir.**
 
 | Site | Yapılandırma |
 |---|---|
 | FreeWebNovel | `sites/freewebnovel.json` |
 | NovelBuddy | `sites/novelbuddy.json` |
-| WebNovel | `sites/webnovel.json` |
 
 Destek, ilgili sitenin mevcut HTML yapısına ve yapılandırma seçicilerine bağlıdır. Siteler tasarımlarını veya erişim politikalarını değiştirdiğinde indirme sistemi etkilenebilir.
 
@@ -567,7 +563,6 @@ py -m pip install -r requirements.txt
 
 İndirme günlüğünü kontrol edin. Sonraki bölüm bağlantısı bulunamamış, site erişimi engellenmiş veya bölüm zinciri değişmiş olabilir. Uygulamanın gördüğü bölüm sayısı, sitenin bildirdiği toplam sayıdan düşük olabilir.
 
-WebNovel indirmesi oturum açma isteyen bir bölümde durursa Chrome’da WebNovel oturumunuzun açık olduğunu doğrulayın. Downloads sekmesindeki **Chrome oturumunu al** düğmesine basın. CDP bağlantısı kurulamazsa [Chrome eklentisini](extensions/webnovel-session/README.md) açıp panoya kopyalanan port ve anahtar bilgisini yapıştırın; **Oturumu aktar** düğmesine basın. Aktarım tamamlandığında indirmeyi yeniden başlatın. Uygulama, kaldığı yerden devam eder.
 
 ### Çeviri çalışmıyor
 
