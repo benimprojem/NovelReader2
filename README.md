@@ -100,11 +100,11 @@ Bu sekmede:
 - Bölüm sayısı girildikten hemen sonra indirme başlatılabilir veya durdurulabilir.
 - İndirme günlüğü ve işlem durumu izlenir.
 - Roman listesi yenilenir.
-- WebNovel hesabı gerektiren bölümler için uygulamanın açtığı normal Google Chrome penceresinde giriş yapılabilir. **Giriş penceresini aç** düğmesine basın. WebNovel hesabınızla veya Google gibi bir sağlayıcıyla giriş yapın; sağlayıcı penceresindeki yönlendirme tamamlanıp tekrar WebNovel sayfasına döndüğünüzde **Girişi tamamla / kaydet** düğmesine basın. Oturum çerezleri işletim sisteminin güvenli kimlik bilgisi deposunda saklanır; sonraki WebNovel indirmelerinde otomatik kullanılır.
+- WebNovel hesabı gerektiren bölümler için uygulama, uzaktan hata ayıklama bağlantısı etkin olan mevcut Chrome oturumuna bağlanır. Chrome’da WebNovel hesabınız açıkken Downloads sekmesindeki **Açık Chrome oturumuna bağlan** düğmesine, ardından **Girişi tamamla / kaydet** düğmesine basın. Oturum çerezleri işletim sisteminin güvenli kimlik bilgisi deposunda saklanır; sonraki WebNovel indirmelerinde otomatik kullanılır.
 
 Bölüm sayısı alanında `0` kullanılması, mevcut eksik bölümlerin tamamının indirilmesini ifade eder.
 
-WebNovel giriş penceresi Playwright tarafından otomatik başlatılan bir tarayıcı yerine, ayrı bir profil kullanan normal Google Chrome işlemiyle açılır. Böylece Google OAuth açılır pencereleri ve yönlendirmeleri normal tarayıcı akışında çalışır. Normal Chrome profiliniz ve kayıtlı şifreleriniz okunmaz. Oturum süresi dolarsa aynı işlemi tekrarlayarak yeniden giriş yapın.
+Önemli: Chrome, uzaktan hata ayıklama bağlantısı etkin olmadan başlatıldıysa çalışan tarayıcıya sonradan bağlanılamaz. Uygulama artık yeni/otomasyon tarayıcısı açmaz ve mevcut Chrome sürecini kapatmaz. Bağlantı için Chrome’un `127.0.0.1:9222` üzerindeki DevTools uç noktası erişilebilir olmalıdır. Chrome sürümünüzün varsayılan profil için bu bağlantıya izin vermemesi mümkündür; bu durumda mevcut oturumu okuyabilmek için Chrome uzantısı tabanlı aktarım yöntemine geçilmelidir.
 
 ### 2. Novel List
 
@@ -565,7 +565,7 @@ py -m pip install -r requirements.txt
 
 İndirme günlüğünü kontrol edin. Sonraki bölüm bağlantısı bulunamamış, site erişimi engellenmiş veya bölüm zinciri değişmiş olabilir. Uygulamanın gördüğü bölüm sayısı, sitenin bildirdiği toplam sayıdan düşük olabilir.
 
-WebNovel indirmesi oturum açma isteyen bir bölümde durursa Downloads sekmesindeki **Giriş penceresini aç** düğmesini kullanın. Ayrı Chrome penceresinde hesabınıza giriş yaptıktan sonra **Girişi tamamla / kaydet** düğmesine basın ve indirmeyi yeniden başlatın. Uygulama, kaldığı yerden devam eder.
+WebNovel indirmesi oturum açma isteyen bir bölümde durursa Chrome’da WebNovel oturumunuzun açık olduğunu doğrulayın. Downloads sekmesindeki **Açık Chrome oturumuna bağlan** düğmesini kullanın; bağlantı hazır olduğunda **Girişi tamamla / kaydet** düğmesine basın ve indirmeyi yeniden başlatın. Uygulama, kaldığı yerden devam eder.
 
 ### Çeviri çalışmıyor
 
