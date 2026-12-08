@@ -41,6 +41,7 @@ class NovelReaderApp(tk.Tk):
         self.library = Library()
         self.sites = load_sites()
         self.active_folder = None
+        self.download_selected_folder = None
         self.library_page = 0
         self._novel_entries = []
         self._last_search_folder = None
@@ -1157,7 +1158,8 @@ class NovelReaderApp(tk.Tk):
 
     def refresh_novels(self):
         selected_novel = self.novel_tree.selection()[0] if self.novel_tree.selection() else self.active_folder
-        selected_download = self.download_tree.selection()[0] if self.download_tree.selection() else self.active_folder
+        selected_download = (self.download_tree.selection()[0] if self.download_tree.selection()
+                             else self.download_selected_folder)
         # Read the compact index only. Loading every novel's chapters.json here caused
         # O(total chapters) disk I/O and rewrote metadata/index files on each refresh.
         # Legacy records are normalized lazily when the user opens that novel.
@@ -1284,8 +1286,8 @@ class NovelReaderApp(tk.Tk):
     def _selected_folder(self):
         if self.tabs.select() == str(self.download_tab):
             selection = self.download_tree.selection()
-        else:
-            selection = self.novel_tree.selection()
+            return selection[0] if selection else self.download_selected_folder
+        selection = self.novel_tree.selection()
         return selection[0] if selection else self.active_folder
 
     def _select_download_novel(self):
@@ -1293,18 +1295,9 @@ class NovelReaderApp(tk.Tk):
         if not selection:
             return
         folder = selection[0]
-        self.active_folder = folder
-        if self.novel_tree.exists(folder):
-            self.novel_tree.selection_set(folder)
+        self.download_selected_folder = folder
         metadata = self.library.get_metadata(folder)
-        self.active_site = next((s for s in self.sites if s["id"] == metadata.get("site_id")), None)
-        self.active_chapters = self.library.get_chapters(folder)
-        self._refresh_novel_row(folder)
-        self._populate_chapters()
-        self._restore_current_chapter_selection()
-        self._update_novel_preview(metadata, folder)
-        self._update_reader_navigation()
-        self.status_var.set(f"Seçildi: {metadata.get('title') or folder}")
+        self.status_var.set(f"İndirme için seçildi: {metadata.get('title') or folder}")
 
     def _select_novel(self):
         selection = self.novel_tree.selection()
@@ -1477,6 +1470,8 @@ class NovelReaderApp(tk.Tk):
         except Exception as exc:
             messagebox.showerror("Silinemedi", f"Roman silinemedi: {exc}")
             return
+        if self.download_selected_folder == folder:
+            self.download_selected_folder = None
         if self.active_folder == folder:
             self.active_folder = None
             self.active_site = None
@@ -1799,7 +1794,7 @@ class NovelReaderApp(tk.Tk):
         # the batch to homepage-discovered links: the list may be incomplete.
         if not pending and not any(x.get("downloaded") and x.get("source_url") and not x.get("is_info_page") for x in chapters):
             messagebox.showinfo("Başlangıç adresi eksik", "Önce ilk bölüm adresini girip roman bilgilerini yenileyin."); return
-        self.active_folder = folder
+        self.download_selected_folder = folder
         self.download_folder = folder
         self.download_stop_event.clear()
         self.download_running = True
