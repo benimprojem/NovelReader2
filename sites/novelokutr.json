@@ -18,26 +18,43 @@
       "img.cover"
     ],
     "description": [
-      "meta[name='description']",
-      "meta[property='og:description']",
       ".novel-summary",
-      ".entry-content"
+      ".book-summary",
+      ".novel-description",
+      ".book-description",
+      ".synopsis",
+      ".summary-content",
+      ".entry-content",
+      "meta[property='og:description']",
+      "meta[name='description']"
     ],
     "author": [
+      ".novel-author a",
+      ".book-author a",
+      ".info-author a",
       ".author a",
+      "[itemprop='author']",
       "a[href*='/author/']",
-      ".book-author"
+      ".book-author",
+      ".novel-author",
+      ".author"
     ],
     "status": [
       ".novel-status",
       ".book-status",
-      ".info-item.status"
+      ".info-status",
+      ".novel-info .status",
+      "[itemprop='bookStatus']",
+      ".status"
     ],
     "genres": [
-      "a[href*='/genre/']",
-      "a[href*='/genres/']",
+      ".novel-genres a",
+      ".book-genres a",
       ".genres a",
-      ".tags a"
+      ".genre a",
+      "a[href*='/novel-tur/']",
+      "a[href*='/genre/']",
+      "a[href*='/genres/']"
     ],
     "chapter_title": [
       ".chapter-title",
