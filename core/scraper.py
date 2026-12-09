@@ -74,10 +74,18 @@ class SiteScraper:
     def _novel_base(self, url):
         p = urlparse(canonical_url(url))
         path = p.path.rstrip("/")
+        # Site-specific chapter path patterns allow domains whose chapter slugs
+        # do not use the common /chapter-N form (for example /bolum-1/).
+        for pattern in self.config.get("chapter_discovery", {}).get("chapter_path_patterns", []):
+            try:
+                stripped, count = re.subn(pattern, "", path, flags=re.I)
+            except re.error:
+                continue
+            if count:
+                path = stripped.rstrip("/")
+                break
         # FreeWebNovel chapter pages use /novel/<slug>/chapter-...
         path = re.sub(r"/chapter-[^/]+$", "", path, flags=re.I)
-        # NovelBuddy chapter pages may use arbitrary chapter slugs. Callers should
-        # normally supply the novel home URL, so do not guess on arbitrary slugs.
         return f"{p.scheme}://{p.netloc}{path}".rstrip("/")
 
     def fetch_novel(self, url):
