@@ -403,8 +403,6 @@ class NovelReaderApp(tk.Tk):
         ttk.Button(bar, text="Bölümleri Aç", command=self.show_selected_chapters).pack(side="left", padx=6)
         ttk.Button(bar, text="Son Okunanı Aç", command=self.open_novel_for_reading).pack(side="left", padx=6)
         ttk.Button(bar, text="Seçili romanı sil…", command=self.delete_selected_novel).pack(side="left", padx=6)
-        self.library_audit_btn = ttk.Button(bar, text="Kütüphaneyi denetle", command=self.start_library_audit)
-        self.library_audit_btn.pack(side="left", padx=6)
 
         translate_bar = ttk.Frame(self.novel_tab)
         translate_bar.pack(fill="x", pady=(0, 8))
@@ -573,6 +571,17 @@ class NovelReaderApp(tk.Tk):
         self.library_restore_btn.pack(side="left", padx=6)
         self.refresh_backup_list()
 
+        audit_frame = ttk.LabelFrame(self.settings_content, text="Kütüphane denetimi", padding=10)
+        audit_frame.pack(fill="x", pady=(0, 12))
+        ttk.Label(
+            audit_frame,
+            text="Kayıtlar ve bölüm dosyaları salt okunur biçimde kontrol edilir. İndirme veya çeviri sürerken denetim başlatılamaz.",
+            wraplength=900, justify="left",
+        ).pack(anchor="w", fill="x", pady=(0, 8))
+        self.library_audit_btn = ttk.Button(
+            audit_frame, text="Kütüphaneyi denetle", command=self.start_library_audit)
+        self.library_audit_btn.pack(anchor="w")
+
     def refresh_backup_list(self):
         tree = getattr(self, "_backup_tree", None)
         if not tree or not tree.winfo_exists():
@@ -591,15 +600,17 @@ class NovelReaderApp(tk.Tk):
             iid = tree.insert("", "end", text=item["name"], values=(kind, item["created_at"], size, status))
             self._backup_items[iid] = item
 
-    def _library_operation_blocked(self):
-        if self.download_running or self.translate_running:
+    def _library_operation_blocked(self, operation="library"):
+        # Translation is intentionally allowed alongside a download. The
+        # unlimited translation queue can consume chapters as they arrive.
+        if operation != "translation" and (self.download_running or self.translate_running):
             messagebox.showwarning("İşlem devam ediyor",
                 "İndirme veya çeviri çalışırken kütüphane yedekleme/geri yükleme yapılmamalı. Önce işlemi tamamlayın veya durdurun.")
             return True
         if (getattr(self, "_library_backup_running", False) or getattr(self, "_library_restore_running", False)
                 or getattr(self, "_library_repair_running", False)):
             messagebox.showwarning("Kütüphane işlemi devam ediyor",
-                "Yedekleme veya geri yükleme sürerken indirme/çeviri başlatılamaz. İşlemin tamamlanmasını bekleyin.")
+                "Yedekleme, geri yükleme veya onarım sürerken indirme/çeviri başlatılamaz. İşlemin tamamlanmasını bekleyin.")
             return True
         return False
 
@@ -658,6 +669,15 @@ class NovelReaderApp(tk.Tk):
 
     def start_library_audit(self):
         """Run the non-mutating library audit off the Tk main thread."""
+        if self.download_running or self.translate_running:
+            messagebox.showwarning("İşlem devam ediyor",
+                "İndirme veya çeviri sürerken kütüphane denetimi başlatılamaz. İşlem tamamlanınca tekrar deneyin.")
+            return
+        if (getattr(self, "_library_backup_running", False) or getattr(self, "_library_restore_running", False)
+                or getattr(self, "_library_repair_running", False)):
+            messagebox.showwarning("Kütüphane işlemi devam ediyor",
+                "Yedekleme, geri yükleme veya onarım sürerken denetim başlatılamaz.")
+            return
         if getattr(self, "_library_audit_running", False):
             return
         self._library_audit_running = True
@@ -1844,7 +1864,7 @@ class NovelReaderApp(tk.Tk):
             messagebox.showinfo("Roman seçilmedi", "Çeviri için Novel List içinden bir roman seçin."); return
         if self.translate_running:
             messagebox.showinfo("Çeviri sürüyor", "Bir çeviri görevi zaten çalışıyor. Önce onu bitirin veya durdurun."); return
-        if self._library_operation_blocked():
+        if self._library_operation_blocked(operation="translation"):
             return
         try:
             limit = self._parse_limit(self.translate_limit_var.get(), "Çeviri miktarı")
@@ -1912,9 +1932,9 @@ class NovelReaderApp(tk.Tk):
         threading.Thread(target=worker, daemon=True, name="NovelReader-Translate").start()
 
     def translate_missing(self):
-        if self._library_operation_blocked():
-            return
         """Retry only older chapters marked failed or served as original fallback."""
+        if self._library_operation_blocked(operation="translation"):
+            return
         folder = self._selected_novel_for_translation()
         if not folder:
             messagebox.showinfo("Roman seçilmedi", "Eksik bölümleri çevirmek için Novel List içinden roman seçin.")
