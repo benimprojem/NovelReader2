@@ -58,6 +58,55 @@ class SiteScraper:
                 return value
         return ""
 
+    def _extract_description(self, soup, base_url=""):
+        """Prefer text under an explicit synopsis heading over broad page wrappers."""
+        synopsis_labels = {"konu özeti", "özet", "summary", "synopsis", "description"}
+        normalized_labels = {self._normalized_label(x) for x in synopsis_labels}
+        for heading in soup.find_all(["h1", "h2", "h3", "h4", "h5", "strong", "b"]):
+            if self._normalized_label(" ".join(heading.stripped_strings)) not in normalized_labels:
+                continue
+            parent = heading.parent
+            if parent:
+                siblings = list(parent.children)
+                try:
+                    index = siblings.index(heading)
+                except ValueError:
+                    index = -1
+                if index >= 0:
+                    for sibling in siblings[index + 1:]:
+                        if getattr(sibling, "name", None) in {"h1", "h2", "h3", "h4", "h5"}:
+                            break
+                        value = self._node_value(sibling) if getattr(sibling, "name", None) else str(sibling).strip()
+                        if value and self._normalized_label(value) not in normalized_labels:
+                            return value
+                clone = copy.deepcopy(parent)
+                for node in clone.find_all(["h1", "h2", "h3", "h4", "h5"]):
+                    node.decompose()
+                value = self._node_value(clone)
+                value = re.sub(r"^KONU\\s+ÖZETİ\\s*", "", value, flags=re.I).strip(" :-")
+                if value and len(value) >= 20:
+                    return value
+
+        # Broad wrappers such as .entry-content also contain title, rating and status.
+        selectors = [
+            x for x in self.config.get("selectors", {}).get("description", [])
+            if x not in {".entry-content", "article", "main"} and not x.startswith("meta[")
+        ]
+        for selector in selectors:
+            try:
+                node = soup.select_one(selector)
+            except Exception:
+                node = None
+            value = self._node_value(node)
+            if value and len(value) >= 20:
+                return value
+        for selector in ("meta[property='og:description']", "meta[name='description']"):
+            node = soup.select_one(selector)
+            value = self._node_value(node)
+            if value:
+                return value
+        return ""
+
     def _all_values(self, soup, key):
         values = []
         for selector in self.config.get("selectors", {}).get(key, []):
@@ -141,7 +190,7 @@ class SiteScraper:
             title = re.sub(r"\s*[|–-]\s*(NovelBuddy|Free Web Novel|FreeWebNovel).*?$", "", title, flags=re.I).strip()
         if not title:
             title = urlparse(metadata_url).path.rstrip("/").split("/")[-1].replace("-", " ").title()
-        description = self._first_value(soup, "description", metadata_url)
+        description = self._extract_description(soup, metadata_url)
         author = self._first_value(soup, "author", metadata_url) or self._labelled_value(
             soup, ["yazar", "author", "writer", "çevirmen", "translator"]
         )
