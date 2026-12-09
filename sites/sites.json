@@ -13,6 +13,13 @@
       "domain": "freewebnovel.com",
       "enabled": true,
       "config": "freewebnovel.json"
+    },
+    {
+      "id": "novelokutr",
+      "name": "Novel Oku TR",
+      "domain": "novelokutr.net",
+      "enabled": true,
+      "config": "novelokutr.json"
     }
   ]
 }

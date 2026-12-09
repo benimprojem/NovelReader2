@@ -1,0 +1,117 @@
+{
+  "id": "novelokutr",
+  "name": "Novel Oku TR",
+  "domain": "novelokutr.net",
+  "enabled": true,
+  "selectors": {
+    "title": [
+      "h1",
+      ".entry-title",
+      "meta[property='og:title']",
+      "title"
+    ],
+    "cover": [
+      "meta[property='og:image']",
+      ".novel-thumb img",
+      ".book-cover img",
+      ".post-thumbnail img",
+      "img.cover"
+    ],
+    "description": [
+      ".novel-summary",
+      ".book-summary",
+      ".novel-description",
+      ".book-description",
+      ".synopsis",
+      ".summary-content",
+      "meta[property='og:description']",
+      "meta[name='description']"
+    ],
+    "author": [
+      ".novel-author a",
+      ".book-author a",
+      ".info-author a",
+      ".author-name a",
+      ".novel-info .author a",
+      "[itemprop='author']",
+      "a[href*='/yazar/']",
+      ".book-author",
+      ".novel-author"
+    ],
+    "status": [
+      ".novel-status",
+      ".book-status",
+      ".info-status",
+      "[itemprop='bookStatus']"
+    ],
+    "genres": [
+      ".novel-genres a",
+      ".book-genres a",
+      ".genres a",
+      ".genre a",
+      "a[href*='/novel-tur/']",
+      "a[href*='/genre/']",
+      "a[href*='/genres/']"
+    ],
+    "chapter_title": [
+      ".chapter-title",
+      ".entry-title",
+      "h1",
+      "h2",
+      "title"
+    ],
+    "chapter_content": [
+      ".entry-content",
+      ".chapter-content",
+      ".reading-content",
+      ".text-left",
+      "article"
+    ]
+  },
+  "chapter_discovery": {
+    "strategy": "next_chain",
+    "preserve_page_order": true,
+    "newest_first_assumed": true,
+    "start_fallback": "oldest_visible",
+    "start_url_suffix": "bolum-1",
+    "chapter_path_patterns": [
+      "/bolum-\\d+(?:-[^/]+)?/?$"
+    ],
+    "next_link_selectors": [
+      "a[rel='next']",
+      ".nav-links a.next",
+      ".post-navigation a.next",
+      ".chapter-nav a.next",
+      "a.next",
+      "a[aria-label*='Next' i]",
+      "a[title*='Next' i]"
+    ],
+    "next_link_text_patterns": [
+      "^next$",
+      "^next chapter$",
+      "^sonraki$",
+      "^sonraki bölüm$",
+      "^sonraki bolum$"
+    ]
+  },
+  "content_cleanup": {
+    "remove_selectors": [
+      "[class*='advert' i]",
+      "[id*='advert' i]",
+      "[class*='ads-' i]",
+      "[id*='ads-' i]",
+      "[class*='popup' i]",
+      "[id*='popup' i]",
+      ".post-navigation",
+      ".nav-links",
+      ".chapter-nav",
+      ".comments-area",
+      ".sharedaddy",
+      ".jp-relatedposts"
+    ],
+    "remove_exact_lines": [],
+    "remove_text_patterns": [
+      "^Lütfen sitemize destek olmak için.*$"
+    ]
+  }
+}

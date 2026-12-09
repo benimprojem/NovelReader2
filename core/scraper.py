@@ -58,6 +58,67 @@ class SiteScraper:
                 return value
         return ""
 
+    def _extract_description(self, soup, base_url="", novel_title=""):
+        """Extract synopsis text after its heading, excluding title/rating metadata."""
+        labels = {self._normalized_label(x) for x in
+                  ("konu özeti", "özet", "summary", "synopsis", "description")}
+
+        def usable(value):
+            value = re.sub(r"\s+", " ", str(value or "")).strip()
+            normalized = value.casefold()
+            if len(value) < 35:
+                return ""
+            if novel_title and normalized.startswith(str(novel_title).casefold()):
+                return ""
+            if re.search(r"\baverage\b|\bout of \d+\b|\d+(?:[.,]\d+)?\s*/\s*5", normalized):
+                return ""
+            if self._normalized_label(value) in labels:
+                return ""
+            return value
+
+        # Inspect only content following the synopsis heading, not its broad parent.
+        for heading in soup.find_all(["h1", "h2", "h3", "h4", "h5", "strong", "b", "div", "span", "p"]):
+            if self._normalized_label(" ".join(heading.stripped_strings)) not in labels:
+                continue
+            branch = heading
+            for _ in range(3):
+                parent = branch.parent
+                if not parent:
+                    break
+                siblings = list(parent.children)
+                try:
+                    index = siblings.index(branch)
+                except ValueError:
+                    index = -1
+                if index >= 0:
+                    for sibling in siblings[index + 1:]:
+                        if getattr(sibling, "name", None) in {"h1", "h2", "h3", "h4", "h5"}:
+                            break
+                        value = self._node_value(sibling) if getattr(sibling, "name", None) else str(sibling).strip()
+                        value = usable(value)
+                        if value:
+                            return value
+                branch = parent
+
+        selectors = [
+            x for x in self.config.get("selectors", {}).get("description", [])
+            if x not in {".entry-content", "article", "main"} and not x.startswith("meta[")
+        ]
+        for selector in selectors:
+            try:
+                node = soup.select_one(selector)
+            except Exception:
+                node = None
+            value = usable(self._node_value(node))
+            if value:
+                return value
+        for selector in ("meta[property='og:description']", "meta[name='description']"):
+            node = soup.select_one(selector)
+            value = usable(self._node_value(node))
+            if value:
+                return value
+        return ""
+
     def _all_values(self, soup, key):
         values = []
         for selector in self.config.get("selectors", {}).get(key, []):
@@ -71,13 +132,62 @@ class SiteScraper:
                     values.append(value)
         return values
 
+    @staticmethod
+    def _normalized_label(value):
+        return re.sub(r"[^a-z0-9çğıöşü]+", "", str(value or "").casefold())
+
+    def _labelled_value(self, soup, labels):
+        """Read only the value adjacent to a matching metadata label."""
+        wanted = {self._normalized_label(x) for x in labels}
+        for node in soup.find_all(["dt", "th", "strong", "b", "label", "span", "div", "li", "p"]):
+            raw = " ".join(node.stripped_strings)
+            normalized = self._normalized_label(raw)
+            if not normalized or len(normalized) > 48:
+                continue
+            if normalized not in wanted:
+                parts = re.split(r"[:：]", raw, maxsplit=1)
+                if len(parts) == 2 and self._normalized_label(parts[0]) in wanted and parts[1].strip():
+                    return parts[1].strip()
+                continue
+            sibling = node.find_next_sibling()
+            if sibling:
+                value = self._node_value(sibling)
+                if value and self._normalized_label(value) not in wanted:
+                    return value
+            parent = node.parent
+            if parent:
+                children = list(parent.children)
+                try:
+                    index = children.index(node)
+                except ValueError:
+                    index = -1
+                if index >= 0:
+                    for following in children[index + 1:]:
+                        if getattr(following, "name", None):
+                            value = self._node_value(following)
+                            if value and self._normalized_label(value) not in wanted:
+                                return value
+                        elif str(following).strip():
+                            value = str(following).strip(" :：-—")
+                            if value:
+                                return value
+        return ""
+
     def _novel_base(self, url):
         p = urlparse(canonical_url(url))
         path = p.path.rstrip("/")
+        # Site-specific chapter path patterns allow domains whose chapter slugs
+        # do not use the common /chapter-N form (for example /bolum-1/).
+        for pattern in self.config.get("chapter_discovery", {}).get("chapter_path_patterns", []):
+            try:
+                stripped, count = re.subn(pattern, "", path, flags=re.I)
+            except re.error:
+                continue
+            if count:
+                path = stripped.rstrip("/")
+                break
         # FreeWebNovel chapter pages use /novel/<slug>/chapter-...
         path = re.sub(r"/chapter-[^/]+$", "", path, flags=re.I)
-        # NovelBuddy chapter pages may use arbitrary chapter slugs. Callers should
-        # normally supply the novel home URL, so do not guess on arbitrary slugs.
         return f"{p.scheme}://{p.netloc}{path}".rstrip("/")
 
     def fetch_novel(self, url):
@@ -96,15 +206,19 @@ class SiteScraper:
             title = re.sub(r"\s*[|–-]\s*(NovelBuddy|Free Web Novel|FreeWebNovel).*?$", "", title, flags=re.I).strip()
         if not title:
             title = urlparse(metadata_url).path.rstrip("/").split("/")[-1].replace("-", " ").title()
-        description = self._first_value(soup, "description", metadata_url)
-        author = self._first_value(soup, "author", metadata_url)
+        description = self._extract_description(soup, metadata_url, title)
+        author = self._first_value(soup, "author", metadata_url) or self._labelled_value(
+            soup, ["yazar", "author", "writer", "çevirmen", "translator"]
+        )
+        if self._normalized_label(author).startswith(self._normalized_label("Kategoriler")):
+            author = ""
         cover = self._first_value(soup, "cover", metadata_url)
         genres = self._all_values(soup, "genres")
         publication_status, publication_status_text = self._extract_publication_status(soup)
         # Prefer a count from the page's first/main novel listing. The whole page
         # may contain recommendation cards for unrelated novels with larger counts.
         body_text = soup.get_text(" ", strip=True)
-        total = self._reported_total(body_text)
+        total = self._reported_total_from_soup(soup, body_text)
         discovery = self.config.get("chapter_discovery", {})
         strategy = discovery.get("strategy", "same_novel_path")
         discovery_warning = ""
@@ -134,7 +248,7 @@ class SiteScraper:
         # Keep chapter titles concise: sites sometimes prepend the novel title to every chapter.
         for item in chapter_items:
             item["title"] = self._clean_chapter_title(item.get("title", ""), title)
-        if total is None:
+        if total is None and strategy != "next_chain":
             total = len(chapter_items)
         metadata = {
             "site_id": self.config["id"],
@@ -193,7 +307,23 @@ class SiteScraper:
             for raw, canonical in known.items():
                 if re.search(rf"\b{re.escape(raw)}\b", normalized, flags=re.I):
                     return canonical, candidate
-        return "unknown", candidates[0] if candidates else ""
+        # Turkish labels are common on this site; accept their displayed values
+        # without guessing from the absence of a Next button.
+        turkish = {
+            "güncel": "ongoing", "devam ediyor": "ongoing", "devam etmekte": "ongoing",
+            "tamamlandı": "completed", "tamamlandi": "completed", "bitti": "completed",
+            "ara verildi": "hiatus", "durduruldu": "hiatus",
+            "bırakıldı": "dropped", "birakildi": "dropped", "iptal edildi": "dropped",
+        }
+        for candidate in candidates:
+            normalized = re.sub(r"\s+", " ", candidate).strip().casefold()
+            if normalized in turkish:
+                return turkish[normalized], candidate
+        labelled = self._labelled_value(soup, ["durum", "status", "yayın durumu", "yayin durumu"])
+        normalized = re.sub(r"\s+", " ", labelled).strip().casefold()
+        if normalized in turkish:
+            return turkish[normalized], labelled
+        return "unknown", ""
 
     @staticmethod
     def _clean_chapter_title(chapter_title, novel_title=""):
@@ -504,6 +634,24 @@ class SiteScraper:
                 "downloaded": False
             })
         return items
+
+    def _reported_total_from_soup(self, soup, text):
+        total = self._reported_total(text)
+        if total:
+            return total
+        # "Son Bölümü Oku" links often encode the final chapter number in the URL.
+        for anchor in soup.find_all("a", href=True):
+            label = " ".join(anchor.stripped_strings).strip()
+            attrs = " ".join(str(anchor.get(k, "")) for k in ("aria-label", "title", "class", "id"))
+            marker = (label + " " + attrs).casefold()
+            if not (("son" in marker and "bölüm" in marker) or
+                    ("last" in marker and "chapter" in marker)):
+                continue
+            path = urlparse(urljoin("https://novelokutr.net/", anchor["href"])).path
+            match = re.search(r"/(?:bolum|chapter)[-_/ ](\d+)(?:[-./]|$)", path, flags=re.I)
+            if match:
+                return int(match.group(1))
+        return None
 
     @staticmethod
     def _reported_total(text):
