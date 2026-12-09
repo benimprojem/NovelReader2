@@ -24,7 +24,6 @@
       ".book-description",
       ".synopsis",
       ".summary-content",
-      ".entry-content",
       "meta[property='og:description']",
       "meta[name='description']"
     ],
