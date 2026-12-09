@@ -528,6 +528,7 @@ Mevcut yapılandırmalarda şu siteler bulunur. **WebNovel desteği iptal edilmi
 |---|---|
 | FreeWebNovel | `sites/freewebnovel.json` |
 | NovelBuddy | `sites/novelbuddy.json` |
+| Novel Oku TR | `sites/novelokutr.json` |
 
 Destek, ilgili sitenin mevcut HTML yapısına ve yapılandırma seçicilerine bağlıdır. Siteler tasarımlarını veya erişim politikalarını değiştirdiğinde indirme sistemi etkilenebilir.
 
