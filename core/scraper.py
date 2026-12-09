@@ -58,18 +58,36 @@ class SiteScraper:
                 return value
         return ""
 
-    def _extract_description(self, soup, base_url=""):
-        """Prefer text under an explicit synopsis heading over broad page wrappers."""
-        synopsis_labels = {"konu özeti", "özet", "summary", "synopsis", "description"}
-        normalized_labels = {self._normalized_label(x) for x in synopsis_labels}
-        for heading in soup.find_all(["h1", "h2", "h3", "h4", "h5", "strong", "b"]):
-            if self._normalized_label(" ".join(heading.stripped_strings)) not in normalized_labels:
+    def _extract_description(self, soup, base_url="", novel_title=""):
+        """Extract synopsis text after its heading, excluding title/rating metadata."""
+        labels = {self._normalized_label(x) for x in
+                  ("konu özeti", "özet", "summary", "synopsis", "description")}
+
+        def usable(value):
+            value = re.sub(r"\s+", " ", str(value or "")).strip()
+            normalized = value.casefold()
+            if len(value) < 35:
+                return ""
+            if novel_title and normalized.startswith(str(novel_title).casefold()):
+                return ""
+            if re.search(r"\baverage\b|\bout of \d+\b|\d+(?:[.,]\d+)?\s*/\s*5", normalized):
+                return ""
+            if self._normalized_label(value) in labels:
+                return ""
+            return value
+
+        # Inspect only content following the synopsis heading, not its broad parent.
+        for heading in soup.find_all(["h1", "h2", "h3", "h4", "h5", "strong", "b", "div", "span", "p"]):
+            if self._normalized_label(" ".join(heading.stripped_strings)) not in labels:
                 continue
-            parent = heading.parent
-            if parent:
+            branch = heading
+            for _ in range(3):
+                parent = branch.parent
+                if not parent:
+                    break
                 siblings = list(parent.children)
                 try:
-                    index = siblings.index(heading)
+                    index = siblings.index(branch)
                 except ValueError:
                     index = -1
                 if index >= 0:
@@ -77,17 +95,11 @@ class SiteScraper:
                         if getattr(sibling, "name", None) in {"h1", "h2", "h3", "h4", "h5"}:
                             break
                         value = self._node_value(sibling) if getattr(sibling, "name", None) else str(sibling).strip()
-                        if value and self._normalized_label(value) not in normalized_labels:
+                        value = usable(value)
+                        if value:
                             return value
-                clone = copy.deepcopy(parent)
-                for node in clone.find_all(["h1", "h2", "h3", "h4", "h5"]):
-                    node.decompose()
-                value = self._node_value(clone)
-                value = re.sub(r"^KONU\s+ÖZETİ\s*", "", value, flags=re.I).strip(" :-")
-                if value and len(value) >= 20:
-                    return value
+                branch = parent
 
-        # Broad wrappers such as .entry-content also contain title, rating and status.
         selectors = [
             x for x in self.config.get("selectors", {}).get("description", [])
             if x not in {".entry-content", "article", "main"} and not x.startswith("meta[")
@@ -97,12 +109,12 @@ class SiteScraper:
                 node = soup.select_one(selector)
             except Exception:
                 node = None
-            value = self._node_value(node)
-            if value and len(value) >= 20:
+            value = usable(self._node_value(node))
+            if value:
                 return value
         for selector in ("meta[property='og:description']", "meta[name='description']"):
             node = soup.select_one(selector)
-            value = self._node_value(node)
+            value = usable(self._node_value(node))
             if value:
                 return value
         return ""
@@ -125,16 +137,14 @@ class SiteScraper:
         return re.sub(r"[^a-z0-9çğıöşü]+", "", str(value or "").casefold())
 
     def _labelled_value(self, soup, labels):
-        """Extract metadata from common label/value layouts (dl, table, list, cards)."""
+        """Read only the value adjacent to a matching metadata label."""
         wanted = {self._normalized_label(x) for x in labels}
-        for node in soup.find_all(["dt", "th", "strong", "b", "span", "label", "div", "li", "p"]):
-            label = self._normalized_label(" ".join(node.stripped_strings))
-            if not label or len(label) > 48:
+        for node in soup.find_all(["dt", "th", "strong", "b", "label", "span", "div", "li", "p"]):
+            raw = " ".join(node.stripped_strings)
+            normalized = self._normalized_label(raw)
+            if not normalized or len(normalized) > 48:
                 continue
-            matched = label in wanted or any(label.startswith(x) for x in wanted if len(x) >= 4)
-            if not matched:
-                # Also handle a compact inline pair such as "Yazar: İsim".
-                raw = " ".join(node.stripped_strings)
+            if normalized not in wanted:
                 parts = re.split(r"[:：]", raw, maxsplit=1)
                 if len(parts) == 2 and self._normalized_label(parts[0]) in wanted and parts[1].strip():
                     return parts[1].strip()
@@ -146,15 +156,21 @@ class SiteScraper:
                     return value
             parent = node.parent
             if parent:
-                children = [x for x in parent.find_all(recursive=False) if x is not node]
-                for child in children:
-                    value = self._node_value(child)
-                    if value and self._normalized_label(value) not in wanted:
-                        return value
-                raw = " ".join(parent.stripped_strings)
-                parts = re.split(r"[:：]", raw, maxsplit=1)
-                if len(parts) == 2 and parts[1].strip():
-                    return parts[1].strip()
+                children = list(parent.children)
+                try:
+                    index = children.index(node)
+                except ValueError:
+                    index = -1
+                if index >= 0:
+                    for following in children[index + 1:]:
+                        if getattr(following, "name", None):
+                            value = self._node_value(following)
+                            if value and self._normalized_label(value) not in wanted:
+                                return value
+                        elif str(following).strip():
+                            value = str(following).strip(" :：-—")
+                            if value:
+                                return value
         return ""
 
     def _novel_base(self, url):
@@ -190,17 +206,19 @@ class SiteScraper:
             title = re.sub(r"\s*[|–-]\s*(NovelBuddy|Free Web Novel|FreeWebNovel).*?$", "", title, flags=re.I).strip()
         if not title:
             title = urlparse(metadata_url).path.rstrip("/").split("/")[-1].replace("-", " ").title()
-        description = self._extract_description(soup, metadata_url)
+        description = self._extract_description(soup, metadata_url, title)
         author = self._first_value(soup, "author", metadata_url) or self._labelled_value(
             soup, ["yazar", "author", "writer", "çevirmen", "translator"]
         )
+        if self._normalized_label(author).startswith(self._normalized_label("Kategoriler")):
+            author = ""
         cover = self._first_value(soup, "cover", metadata_url)
         genres = self._all_values(soup, "genres")
         publication_status, publication_status_text = self._extract_publication_status(soup)
         # Prefer a count from the page's first/main novel listing. The whole page
         # may contain recommendation cards for unrelated novels with larger counts.
         body_text = soup.get_text(" ", strip=True)
-        total = self._reported_total(body_text)
+        total = self._reported_total_from_soup(soup, body_text)
         discovery = self.config.get("chapter_discovery", {})
         strategy = discovery.get("strategy", "same_novel_path")
         discovery_warning = ""
@@ -305,7 +323,7 @@ class SiteScraper:
         normalized = re.sub(r"\\s+", " ", labelled).strip().casefold()
         if normalized in turkish:
             return turkish[normalized], labelled
-        return "unknown", candidates[0] if candidates else labelled
+        return "unknown", ""
 
     @staticmethod
     def _clean_chapter_title(chapter_title, novel_title=""):
@@ -616,6 +634,24 @@ class SiteScraper:
                 "downloaded": False
             })
         return items
+
+    def _reported_total_from_soup(self, soup, text):
+        total = self._reported_total(text)
+        if total:
+            return total
+        # "Son Bölümü Oku" links often encode the final chapter number in the URL.
+        for anchor in soup.find_all("a", href=True):
+            label = " ".join(anchor.stripped_strings).strip()
+            attrs = " ".join(str(anchor.get(k, "")) for k in ("aria-label", "title", "class", "id"))
+            marker = (label + " " + attrs).casefold()
+            if not (("son" in marker and "bölüm" in marker) or
+                    ("last" in marker and "chapter" in marker)):
+                continue
+            path = urlparse(urljoin("https://novelokutr.net/", anchor["href"])).path
+            match = re.search(r"/(?:bolum|chapter)[-_/ ](\d+)(?:[-./]|$)", path, flags=re.I)
+            if match:
+                return int(match.group(1))
+        return None
 
     @staticmethod
     def _reported_total(text):
