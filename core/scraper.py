@@ -83,7 +83,7 @@ class SiteScraper:
                 for node in clone.find_all(["h1", "h2", "h3", "h4", "h5"]):
                     node.decompose()
                 value = self._node_value(clone)
-                value = re.sub(r"^KONU\\s+ÖZETİ\\s*", "", value, flags=re.I).strip(" :-")
+                value = re.sub(r"^KONU\s+ÖZETİ\s*", "", value, flags=re.I).strip(" :-")
                 if value and len(value) >= 20:
                     return value
 
