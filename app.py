@@ -1819,7 +1819,7 @@ class NovelReaderApp(tk.Tk):
         if self.download_running:
             messagebox.showinfo("İndirme sürüyor", "Bir indirme görevi zaten çalışıyor. Önce onu bitirin veya durdurun.")
             return
-        if self._library_operation_blocked():
+        if self._library_operation_blocked(operation="download"):
             return
         try:
             limit = self._parse_limit(self.download_limit_var.get(), "İndirme miktarı")
