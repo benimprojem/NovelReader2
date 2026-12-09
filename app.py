@@ -603,7 +603,7 @@ class NovelReaderApp(tk.Tk):
     def _library_operation_blocked(self, operation="library"):
         # Translation is intentionally allowed alongside a download. The
         # unlimited translation queue can consume chapters as they arrive.
-        if operation != "translation" and (self.download_running or self.translate_running):
+        if operation not in ("translation", "download") and (self.download_running or self.translate_running):
             messagebox.showwarning("İşlem devam ediyor",
                 "İndirme veya çeviri çalışırken kütüphane yedekleme/geri yükleme yapılmamalı. Önce işlemi tamamlayın veya durdurun.")
             return True
@@ -1819,7 +1819,7 @@ class NovelReaderApp(tk.Tk):
         if self.download_running:
             messagebox.showinfo("İndirme sürüyor", "Bir indirme görevi zaten çalışıyor. Önce onu bitirin veya durdurun.")
             return
-        if self._library_operation_blocked():
+        if self._library_operation_blocked(operation="download"):
             return
         try:
             limit = self._parse_limit(self.download_limit_var.get(), "İndirme miktarı")
