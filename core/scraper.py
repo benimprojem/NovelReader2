@@ -248,7 +248,7 @@ class SiteScraper:
         # Keep chapter titles concise: sites sometimes prepend the novel title to every chapter.
         for item in chapter_items:
             item["title"] = self._clean_chapter_title(item.get("title", ""), title)
-        if total is None:
+        if total is None and strategy != "next_chain":
             total = len(chapter_items)
         metadata = {
             "site_id": self.config["id"],
