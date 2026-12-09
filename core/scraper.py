@@ -71,6 +71,43 @@ class SiteScraper:
                     values.append(value)
         return values
 
+    @staticmethod
+    def _normalized_label(value):
+        return re.sub(r"[^a-z0-9çğıöşü]+", "", str(value or "").casefold())
+
+    def _labelled_value(self, soup, labels):
+        """Extract metadata from common label/value layouts (dl, table, list, cards)."""
+        wanted = {self._normalized_label(x) for x in labels}
+        for node in soup.find_all(["dt", "th", "strong", "b", "span", "label", "div", "li", "p"]):
+            label = self._normalized_label(" ".join(node.stripped_strings))
+            if not label or len(label) > 48:
+                continue
+            matched = label in wanted or any(label.startswith(x) for x in wanted if len(x) >= 4)
+            if not matched:
+                # Also handle a compact inline pair such as "Yazar: İsim".
+                raw = " ".join(node.stripped_strings)
+                parts = re.split(r"[:：]", raw, maxsplit=1)
+                if len(parts) == 2 and self._normalized_label(parts[0]) in wanted and parts[1].strip():
+                    return parts[1].strip()
+                continue
+            sibling = node.find_next_sibling()
+            if sibling:
+                value = self._node_value(sibling)
+                if value and self._normalized_label(value) not in wanted:
+                    return value
+            parent = node.parent
+            if parent:
+                children = [x for x in parent.find_all(recursive=False) if x is not node]
+                for child in children:
+                    value = self._node_value(child)
+                    if value and self._normalized_label(value) not in wanted:
+                        return value
+                raw = " ".join(parent.stripped_strings)
+                parts = re.split(r"[:：]", raw, maxsplit=1)
+                if len(parts) == 2 and parts[1].strip():
+                    return parts[1].strip()
+        return ""
+
     def _novel_base(self, url):
         p = urlparse(canonical_url(url))
         path = p.path.rstrip("/")
@@ -105,7 +142,9 @@ class SiteScraper:
         if not title:
             title = urlparse(metadata_url).path.rstrip("/").split("/")[-1].replace("-", " ").title()
         description = self._first_value(soup, "description", metadata_url)
-        author = self._first_value(soup, "author", metadata_url)
+        author = self._first_value(soup, "author", metadata_url) or self._labelled_value(
+            soup, ["yazar", "author", "writer", "çevirmen", "translator"]
+        )
         cover = self._first_value(soup, "cover", metadata_url)
         genres = self._all_values(soup, "genres")
         publication_status, publication_status_text = self._extract_publication_status(soup)
@@ -201,7 +240,23 @@ class SiteScraper:
             for raw, canonical in known.items():
                 if re.search(rf"\b{re.escape(raw)}\b", normalized, flags=re.I):
                     return canonical, candidate
-        return "unknown", candidates[0] if candidates else ""
+        # Turkish labels are common on this site; accept their displayed values
+        # without guessing from the absence of a Next button.
+        turkish = {
+            "güncel": "ongoing", "devam ediyor": "ongoing", "devam etmekte": "ongoing",
+            "tamamlandı": "completed", "tamamlandi": "completed", "bitti": "completed",
+            "ara verildi": "hiatus", "durduruldu": "hiatus",
+            "bırakıldı": "dropped", "birakildi": "dropped", "iptal edildi": "dropped",
+        }
+        for candidate in candidates:
+            normalized = re.sub(r"\\s+", " ", candidate).strip().casefold()
+            if normalized in turkish:
+                return turkish[normalized], candidate
+        labelled = self._labelled_value(soup, ["durum", "status", "yayın durumu", "yayin durumu"])
+        normalized = re.sub(r"\\s+", " ", labelled).strip().casefold()
+        if normalized in turkish:
+            return turkish[normalized], labelled
+        return "unknown", candidates[0] if candidates else labelled
 
     @staticmethod
     def _clean_chapter_title(chapter_title, novel_title=""):
