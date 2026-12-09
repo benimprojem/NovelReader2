@@ -61,7 +61,7 @@
     "start_fallback": "oldest_visible",
     "start_url_suffix": "bolum-1",
     "chapter_path_patterns": [
-      "/bolum-\\\\d+(?:-[^/]+)?/?$"
+      "/bolum-\\d+(?:-[^/]+)?/?$"
     ],
     "next_link_selectors": [
       "a[rel='next']",
