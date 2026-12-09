@@ -31,20 +31,18 @@
       ".novel-author a",
       ".book-author a",
       ".info-author a",
-      ".author a",
+      ".author-name a",
+      ".novel-info .author a",
       "[itemprop='author']",
-      "a[href*='/author/']",
+      "a[href*='/yazar/']",
       ".book-author",
-      ".novel-author",
-      ".author"
+      ".novel-author"
     ],
     "status": [
       ".novel-status",
       ".book-status",
       ".info-status",
-      ".novel-info .status",
-      "[itemprop='bookStatus']",
-      ".status"
+      "[itemprop='bookStatus']"
     ],
     "genres": [
       ".novel-genres a",
