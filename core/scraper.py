@@ -316,11 +316,11 @@ class SiteScraper:
             "bırakıldı": "dropped", "birakildi": "dropped", "iptal edildi": "dropped",
         }
         for candidate in candidates:
-            normalized = re.sub(r"\\s+", " ", candidate).strip().casefold()
+            normalized = re.sub(r"\s+", " ", candidate).strip().casefold()
             if normalized in turkish:
                 return turkish[normalized], candidate
         labelled = self._labelled_value(soup, ["durum", "status", "yayın durumu", "yayin durumu"])
-        normalized = re.sub(r"\\s+", " ", labelled).strip().casefold()
+        normalized = re.sub(r"\s+", " ", labelled).strip().casefold()
         if normalized in turkish:
             return turkish[normalized], labelled
         return "unknown", ""
